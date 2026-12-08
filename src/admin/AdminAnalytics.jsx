@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Award01,
   BarChartSquare02,
+  ChevronRight,
   MessageChatCircle,
   Receipt,
   Repeat04,
@@ -9,7 +9,7 @@ import {
   TrendUp02,
   Users01,
 } from '@untitledui/icons';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChartTooltipContent } from '@/components/application/charts/charts-base';
 import { Table, TableCard } from '@/components/application/table/table';
 import { Avatar } from '@/components/base/avatar/avatar';
@@ -65,11 +65,20 @@ function Panel({ title, children, className = '' }) {
 
 // `tile` is an optional colored square (masala types); `barClass` colors the
 // share bar so each masala keeps the same color it has at the counter.
+// `onClick`, when a row has one, makes that row a drill-down (e.g. the
+// Shop Performance panel opening that shop's own dashboard).
 function ShareList({ rows }) {
   return (
     <ul className="flex flex-col px-5 pb-4 lg:px-6">
       {rows.map((row) => (
-        <li key={row.key} className="flex items-center gap-3.5 border-t border-secondary py-4 first:border-t-0">
+        <li
+          key={row.key}
+          onClick={row.onClick}
+          className={cx(
+            'flex items-center gap-3.5 border-t border-secondary py-4 first:border-t-0',
+            row.onClick && 'cursor-pointer rounded-lg px-2 transition duration-100 ease-linear hover:bg-secondary'
+          )}
+        >
           {row.tile && (
             <span
               className={cx(
@@ -94,6 +103,7 @@ function ShareList({ rows }) {
               <span className="font-semibold text-secondary">{row.sharePct.toFixed(0)}%</span>
             </div>
           </div>
+          {row.onClick && <ChevronRight className="size-4 shrink-0 text-fg-quaternary" />}
         </li>
       ))}
     </ul>
@@ -130,7 +140,7 @@ function Notice({ children }) {
   );
 }
 
-export default function AdminAnalytics({ fromDate, toDate, demoMode, locations = [] }) {
+export default function AdminAnalytics({ fromDate, toDate, demoMode, locations = [], shopFilterId = '', onSelectShop }) {
   const { t, lang } = useLanguage();
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState(demoMode || supabase ? 'loading' : 'not_configured');
@@ -141,6 +151,7 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
       const filtered = DEMO_ROWS.filter((row) => {
         if (fromDate && row.order_date < fromDate) return false;
         if (toDate && row.order_date > toDate) return false;
+        if (shopFilterId && row.location_id !== shopFilterId) return false;
         return true;
       });
       setRows(filtered);
@@ -156,12 +167,14 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
     async function run() {
       let query = supabase
         .from('bills')
-        .select('order_date,customer_name,phone,billing_mode,store,location_id,masala_type,quantity_kg,total')
+        .select('order_date,customer_name,phone,billing_mode,store,location_id,masala_type,quantity_kg,total,area,kind')
+        .is('deleted_at', null)
         .order('order_date', { ascending: true })
         .limit(ANALYTICS_LIMIT);
 
       if (fromDate) query = query.gte('order_date', fromDate);
       if (toDate) query = query.lte('order_date', toDate);
+      if (shopFilterId) query = query.eq('location_id', shopFilterId);
 
       const { data, error } = await query;
       if (cancelled) return;
@@ -178,7 +191,7 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
     return () => {
       cancelled = true;
     };
-  }, [demoMode, fromDate, toDate]);
+  }, [demoMode, fromDate, toDate, shopFilterId]);
 
   const analytics = useMemo(() => computeAnalytics(rows), [rows]);
 
@@ -205,7 +218,6 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
   }
 
   const growth = analytics.growthPct;
-  const bestSeller = analytics.topItems[0];
 
   return (
     <div className="flex flex-col gap-6 px-4 lg:px-8">
@@ -238,14 +250,6 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
         <StatTile label={t('avgOrderValue')} value={inr(analytics.avgOrderValue)} icon={Receipt} />
         <StatTile label={t('uniqueCustomers')} value={analytics.uniqueCustomers.toLocaleString('en-IN')} icon={Users01} />
         <StatTile label={t('repeatCustomerRate')} value={`${analytics.repeatRatePct.toFixed(0)}%`} icon={Repeat04} />
-        {bestSeller && (
-          <StatTile
-            label={t('bestSellerLabel')}
-            value={masalaTypeLabel(t, bestSeller.type)}
-            sub={`${bestSeller.sharePct.toFixed(0)}%`}
-            icon={Award01}
-          />
-        )}
       </div>
 
       {analytics.monthlyTrend.length > 1 && (
@@ -321,18 +325,72 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
               }))}
             />
           </Panel>
-          <Panel title={t('shopPerformanceTitle')}>
+          {!shopFilterId && (
+            <Panel title={t('shopPerformanceTitle')}>
+              <ShareList
+                rows={analytics.shopBreakdown.map((s) => ({
+                  key: s.locationId,
+                  label: shopLabel(s.locationId),
+                  value: inr(s.revenue),
+                  sharePct: s.sharePct,
+                  meta: `${s.bills} ${billsWord}`,
+                  onClick: onSelectShop && s.locationId !== 'unknown' ? () => onSelectShop(s.locationId) : undefined,
+                }))}
+              />
+            </Panel>
+          )}
+          <Panel title={t('orderTypeSplitTitle')}>
             <ShareList
-              rows={analytics.shopBreakdown.map((s) => ({
-                key: s.locationId,
-                label: shopLabel(s.locationId),
-                value: inr(s.revenue),
-                sharePct: s.sharePct,
-                meta: `${s.bills} ${billsWord}`,
+              rows={analytics.orderTypeBreakdown.map((o) => ({
+                key: o.key,
+                label: o.key === 'readymade' ? t('orderTypeReadyMade') : t('orderTypeCustom'),
+                value: inr(o.revenue),
+                sharePct: o.sharePct,
+                meta: `${o.bills} ${billsWord}`,
               }))}
             />
           </Panel>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+        <Panel title={t('topBuyerAreasTitle')} className="xl:col-span-2">
+          {analytics.areaBreakdown.length === 0 ? (
+            <p className="px-5 pb-4 text-sm text-tertiary lg:px-6">{t('noAnalyticsData')}</p>
+          ) : (
+            <ShareList
+              rows={analytics.areaBreakdown.map((a) => ({
+                key: a.area,
+                label: a.area === 'unknown' ? t('unknownAreaLabel') : a.area,
+                value: inr(a.revenue),
+                sharePct: a.sharePct,
+                meta: `${a.bills} ${billsWord}`,
+                tile: { bg: 'bg-utility-brand-100', text: 'text-utility-brand-700' },
+              }))}
+            />
+          )}
+        </Panel>
+
+        {analytics.weeklyBreakdown.length > 0 && (
+          <div className="flex flex-col gap-5 rounded-2xl bg-primary p-5 shadow-xs ring-1 ring-secondary ring-inset lg:p-6">
+            <p className="text-xl font-bold text-primary">{t('weeklySplitTitle')}</p>
+            <div className="h-56">
+              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} className="h-full">
+                <BarChart
+                  data={analytics.weeklyBreakdown}
+                  className="text-tertiary [&_.recharts-text]:text-xs"
+                  margin={{ top: 8, left: -4, right: 8 }}
+                >
+                  <CartesianGrid vertical={false} stroke="currentColor" className="text-utility-neutral-100" />
+                  <XAxis dataKey="label" fill="currentColor" axisLine={false} tickLine={false} />
+                  <YAxis fill="currentColor" axisLine={false} tickLine={false} tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`} />
+                  <Tooltip content={<ChartTooltipContent />} formatter={(v) => inr(Number(v))} cursor={{ className: 'fill-utility-brand-100' }} />
+                  <Bar dataKey="revenue" name={t('totalRevenue')} className="fill-utility-brand-600" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
       </div>
 
       <TableCard.Root className="rounded-2xl">

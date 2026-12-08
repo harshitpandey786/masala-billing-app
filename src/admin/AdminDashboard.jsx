@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Database01, XClose } from '@untitledui/icons';
+import { ArrowLeft, Database01, XClose } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Select } from '@/components/base/select/select';
@@ -14,6 +14,10 @@ import AdminProducts from './AdminProducts.jsx';
 import AdminLocations from './AdminLocations.jsx';
 import AdminUpiHandles from './AdminUpiHandles.jsx';
 import OutstandingCredit from './OutstandingCredit.jsx';
+import OrdersList from './OrdersList.jsx';
+import CustomerList from './CustomerList.jsx';
+import CustomerDetail from './CustomerDetail.jsx';
+import { deleteCustomerBills, restoreCustomerBills } from '../orderLogger.js';
 
 // Owner-only: business analytics, and per-shop pricing/product control.
 // Looking up a specific customer's order history is a front-of-house task
@@ -104,6 +108,9 @@ export default function AdminDashboard({ view = 'overview' }) {
   const [demoMode, setDemoMode] = useState(getInitialDemoMode);
   const [locations, setLocations] = useState([]);
   const [selectedLocationId, setSelectedLocationId] = useState('');
+  const [analyticsShopId, setAnalyticsShopId] = useState('');
+  const [selectedCustomerPhone, setSelectedCustomerPhone] = useState(null);
+  const [showDeletedCustomers, setShowDeletedCustomers] = useState(false);
 
   function reloadLocations() {
     if (!supabase) return;
@@ -187,6 +194,57 @@ export default function AdminDashboard({ view = 'overview' }) {
     );
   }
 
+  if (view === 'orders') {
+    return (
+      <div className="flex flex-col gap-8 pb-12">
+        <PageHeader title={t('ordersNavLink')} description={t('ordersPageHint')} />
+        <div className="px-4 lg:px-8">
+          <OrdersList locations={locations} canDelete />
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'customers') {
+    return (
+      <div className="flex flex-col gap-8 pb-12">
+        <PageHeader
+          title={t('customersNavLink')}
+          description={t('adminSubtitle')}
+          actions={
+            !selectedCustomerPhone && (
+              <Button
+                size="md"
+                color={showDeletedCustomers ? 'primary' : 'secondary'}
+                onClick={() => setShowDeletedCustomers((v) => !v)}
+              >
+                {showDeletedCustomers ? t('showActiveCustomers') : t('showDeletedCustomers')}
+              </Button>
+            )
+          }
+        />
+        <div className="px-4 lg:px-8">
+          {selectedCustomerPhone ? (
+            <CustomerDetail
+              phone={selectedCustomerPhone}
+              demoMode={false}
+              onBack={() => setSelectedCustomerPhone(null)}
+              onDeleteCustomer={(phone) => deleteCustomerBills(phone)}
+            />
+          ) : (
+            <CustomerList
+              demoMode={false}
+              onSelectCustomer={setSelectedCustomerPhone}
+              showDeleted={showDeletedCustomers}
+              onDeleteCustomer={(phone) => deleteCustomerBills(phone)}
+              onRestoreCustomer={(phone) => restoreCustomerBills(phone)}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-8 pb-12">
       <PageHeader
@@ -237,7 +295,22 @@ export default function AdminDashboard({ view = 'overview' }) {
         <OutstandingCredit />
       </div>
 
-      <AdminAnalytics fromDate={fromDate} toDate={toDate} demoMode={demoMode} locations={locations} />
+      {analyticsShopId && (
+        <div className="px-4 lg:px-8">
+          <Button size="sm" color="link-gray" iconLeading={ArrowLeft} onClick={() => setAnalyticsShopId('')}>
+            {t('allShopsLabel')}
+          </Button>
+        </div>
+      )}
+
+      <AdminAnalytics
+        fromDate={fromDate}
+        toDate={toDate}
+        demoMode={demoMode}
+        locations={locations}
+        shopFilterId={analyticsShopId}
+        onSelectShop={setAnalyticsShopId}
+      />
     </div>
   );
 }

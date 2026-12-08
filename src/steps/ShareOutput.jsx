@@ -50,7 +50,12 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   // plain bill summary, same as before this feature existed.
   const gstin = location?.gstin;
   const gstBreakup = gstin ? computeGstBreakup(grandTotal, pricingConfig?.gst_rate_pct) : null;
-  const invoiceNo = bills.find((b) => b.billNo)?.billNo;
+  const invoiceNo = bills.find((b) => b.orderNo)?.orderNo || bills.find((b) => b.billNo)?.billNo;
+
+  // Part payment (docs/supabase-setup.md §17c) -- the rest already went
+  // onto the customer's khata balance in App.jsx's handleConfirmOrder.
+  const isPartPayment = customer.paidAmount != null && customer.paidAmount < grandTotal;
+  const dueAmount = grandTotal - (customer.paidAmount ?? 0);
 
   // Scan-and-pay QR, only once the operator picked UPI as the payment
   // method and a UPI id is on file to pay into -- the rotating handle they
@@ -291,7 +296,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                     {bill.kind === 'product'
                       ? `${bill.type} — ${bill.qtyLabel}`
                       : `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} ${bill.qtyLabel} kg`}
-                    {bill.billNo ? ` · ${t('billNoLabel')} ${bill.billNo}` : ''}
+                    {bill.orderNo || bill.billNo ? ` · ${t('billNoLabel')} ${bill.orderNo || bill.billNo}` : ''}
                   </h3>
                   {detailsParts(bill.details, t).length > 0 && (
                     <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
@@ -339,6 +344,19 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 <div className="grand-total">
                   <span>{t('grandTotal')}</span>
                   <span>₹{grandTotal}</span>
+                </div>
+              )}
+
+              {isPartPayment && (
+                <div className="bill-tax-breakup">
+                  <div className="bill-tax-breakup-row">
+                    <span>{t('partPaymentPaidLabel')}</span>
+                    <span>₹{customer.paidAmount}</span>
+                  </div>
+                  <div className="bill-tax-breakup-row">
+                    <span>{t('partPaymentDueLabel')}</span>
+                    <span>₹{dueAmount}</span>
+                  </div>
                 </div>
               )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CurrencyRupeeCircle, Heart, Receipt, Repeat04 } from '@untitledui/icons';
+import { ArrowLeft, CurrencyRupeeCircle, Heart, Receipt, Repeat04, Trash01 } from '@untitledui/icons';
 import { groupBillsIntoOrders } from '../reorder.js';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
@@ -201,10 +201,19 @@ function KhataCard({ phone, customerName, location }) {
 // only passed from the shop's side, where an order can actually be billed.
 // `location` (also shop-side only) is which shop a new khata entry is
 // recorded under.
-export default function CustomerDetail({ phone, demoMode, onBack, onReorder, location }) {
+export default function CustomerDetail({ phone, demoMode, onBack, onReorder, location, onDeleteCustomer }) {
   const { t, lang } = useLanguage();
   const [bills, setBills] = useState([]);
   const [status, setStatus] = useState('loading');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    setDeleting(true);
+    await onDeleteCustomer(phone);
+    setDeleting(false);
+    onBack();
+  }
 
   useEffect(() => {
     if (demoMode) {
@@ -229,6 +238,7 @@ export default function CustomerDetail({ phone, demoMode, onBack, onReorder, loc
         .from('bills')
         .select('*')
         .eq('phone', phone)
+        .is('deleted_at', null)
         .order('order_date', { ascending: false });
       if (cancelled) return;
       if (error) {
@@ -298,10 +308,25 @@ export default function CustomerDetail({ phone, demoMode, onBack, onReorder, loc
 
   return (
     <section className="flex flex-col gap-6">
-      <div>
+      <div className="flex items-center justify-between gap-3">
         <Button size="sm" color="link-gray" iconLeading={ArrowLeft} onClick={onBack}>
           {t('backToCustomers')}
         </Button>
+        {onDeleteCustomer && !confirmingDelete && (
+          <Button size="sm" color="secondary-destructive" iconLeading={Trash01} onClick={() => setConfirmingDelete(true)}>
+            {t('deleteCustomer')}
+          </Button>
+        )}
+        {onDeleteCustomer && confirmingDelete && (
+          <div className="flex items-center gap-2">
+            <Button size="sm" color="primary-destructive" isLoading={deleting} onClick={handleDelete}>
+              {t('confirmDelete')}
+            </Button>
+            <Button size="sm" color="secondary" onClick={() => setConfirmingDelete(false)}>
+              {t('cancel')}
+            </Button>
+          </div>
+        )}
       </div>
 
       {status === 'loading' && <p className="text-sm text-tertiary">{t('loadingResults')}</p>}

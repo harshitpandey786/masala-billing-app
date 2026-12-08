@@ -25,6 +25,7 @@ export default function AdminLocations({ onChanged }) {
   const [showAddForm, setShowAddForm] = useState(false);
   const [newLocation, setNewLocation] = useState({
     name: '',
+    code: '',
     login_username: '',
     login_password: '',
     admin_password: '',
@@ -104,6 +105,7 @@ export default function AdminLocations({ onChanged }) {
       .from('locations')
       .insert({
         name: newLocation.name.trim(),
+        code: newLocation.code.trim().toUpperCase() || null,
         login_username: newLocation.login_username.trim(),
         login_password: newLocation.login_password,
         admin_password: newLocation.admin_password.trim() || null,
@@ -119,6 +121,7 @@ export default function AdminLocations({ onChanged }) {
     }
     setNewLocation({
       name: '',
+      code: '',
       login_username: '',
       login_password: '',
       admin_password: '',
@@ -190,6 +193,13 @@ export default function AdminLocations({ onChanged }) {
             />
             <Input
               size="sm"
+              label={t('shopCodeLabel')}
+              placeholder={t('shopCodePlaceholder')}
+              value={newLocation.code}
+              onChange={(v) => setNewLocation({ ...newLocation, code: v.toUpperCase() })}
+            />
+            <Input
+              size="sm"
               label={t('shopUsername')}
               value={newLocation.login_username}
               onChange={(v) => setNewLocation({ ...newLocation, login_username: v })}
@@ -245,6 +255,7 @@ export default function AdminLocations({ onChanged }) {
               <tr className="border-b border-secondary">
                 {[
                   t('shopNameLabel'),
+                  t('shopCodeLabel'),
                   t('shopUsername'),
                   t('password'),
                   t('shopAdminPasswordLabel'),
@@ -264,6 +275,16 @@ export default function AdminLocations({ onChanged }) {
                 <Fragment key={loc.id}>
                   <tr className="border-b border-secondary last:border-b-0">
                     <td className="px-5 py-3">{cellInput(loc, 'name', t('shopNameLabel'))}</td>
+                    <td className="px-5 py-3">
+                      <Input
+                        size="sm"
+                        aria-label={t('shopCodeLabel')}
+                        placeholder={t('shopCodePlaceholder')}
+                        value={String(fieldFor(loc, 'code'))}
+                        onChange={(v) => setField(loc.id, 'code', v.toUpperCase())}
+                        className="min-w-24"
+                      />
+                    </td>
                     <td className="px-5 py-3">{cellInput(loc, 'login_username', t('shopUsername'))}</td>
                     <td className="px-5 py-3">{cellInput(loc, 'login_password', t('password'))}</td>
                     <td className="px-5 py-3">{cellInput(loc, 'admin_password', t('shopAdminPasswordPlaceholder'))}</td>
@@ -287,7 +308,7 @@ export default function AdminLocations({ onChanged }) {
                   </tr>
                   {saveErrors[loc.id] && (
                     <tr className="border-b border-secondary bg-error-primary last:border-b-0">
-                      <td colSpan={8} className="px-5 py-2">
+                      <td colSpan={9} className="px-5 py-2">
                         <p className="flex items-center gap-2 text-sm text-error-primary">
                           <AlertCircle className="size-4 shrink-0" />
                           {saveErrors[loc.id]}

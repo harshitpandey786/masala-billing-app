@@ -16,7 +16,7 @@ import { supabase } from './supabaseClient.js';
 import { clearReorder, readReorder, resolveReorder } from './reorder.js';
 import { addLedgerEntry } from './creditLedger.js';
 import { useLanguage } from './i18n.jsx';
-import { ArrowRight, Check, CurrencyRupee, Lock01, ReceiptCheck, ShoppingCart01, Users01 } from '@untitledui/icons';
+import { ArrowRight, Check, Lock01, ReceiptCheck, ShoppingCart01, Users01 } from '@untitledui/icons';
 import ShopAdminPanel from './shopAdmin/ShopAdminPanel.jsx';
 import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
@@ -25,20 +25,25 @@ import AppShell from './components/shell/AppShell.jsx';
 import PageHeader from './components/shell/PageHeader.jsx';
 import staticPricingConfig from '../data/pricing-config.json' with { type: 'json' };
 
-// Customer details now come right after picking the order type, before the
+// Customer details come right after picking the order type, before the
 // order itself is built -- one distinct screen per step, so each gets its
 // own slot (unlike the old flow, where choosing the type and building the
 // order shared one slot, and the final bill/confirm doubled up on another).
-const CLIENT_STEP_LABEL_KEYS = ['stepOrderType', 'stepCustomer', 'stepOrder', 'stepDetails', 'stepProforma', 'stepFinalBill'];
-const SCREEN_CLIENT_STEPS = {
-  choose: [0],
-  customer: [1],
-  order: [2],
-  details: [3],
-  proforma: [4],
-  review: [5],
-  share: [6],
+// For a ready-made order that front-loaded screen would ask the shopkeeper
+// for the customer's name/phone/area before they've even picked a product,
+// so that case defers it: order first, customer details right before the
+// final bill (see customerAtEnd below).
+const STEP_KEY_FOR_SCREEN = {
+  choose: 'stepOrderType',
+  customer: 'stepCustomer',
+  order: 'stepOrder',
+  details: 'stepDetails',
+  proforma: 'stepProforma',
+  review: 'stepFinalBill',
+  share: 'stepFinalBill',
 };
+const EARLY_CUSTOMER_STEP_KEYS = ['stepOrderType', 'stepCustomer', 'stepOrder', 'stepDetails', 'stepProforma', 'stepFinalBill'];
+const LATE_CUSTOMER_STEP_KEYS = ['stepOrderType', 'stepOrder', 'stepDetails', 'stepProforma', 'stepCustomer', 'stepFinalBill'];
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 
@@ -53,66 +58,13 @@ const emptyCustomer = (location) => ({
   billingMode: location?.is_online ? 'online' : 'offline',
   paymentMethod: 'cash',
   upiHandleId: null,
+  // Part payment (docs/supabase-setup.md §17c): null means paid in full.
+  // Set to an amount less than the total to leave the rest on khata.
+  paidAmount: null,
   date: todayISO(),
 });
 
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
-
-// A quiet, real dashboard signal on the start screen -- today's bill count,
-// revenue, and unique customers served -- instead of decoration for its own
-// sake. Renders nothing until the numbers resolve (and stays silent if
-// Supabase isn't configured), so there's never an empty/loading flash on the
-// counter's first screen of the day.
-function TodayStats({ location }) {
-  const { t } = useLanguage();
-  const [stats, setStats] = useState(null);
-
-  useEffect(() => {
-    if (!supabase || !location) return;
-    let cancelled = false;
-    supabase
-      .from('bills')
-      .select('total, phone')
-      .eq('location_id', location.id)
-      .eq('order_date', todayISO())
-      .then(({ data, error }) => {
-        if (cancelled || error || !data) return;
-        const revenue = data.reduce((sum, row) => sum + (Number(row.total) || 0), 0);
-        const customers = new Set(data.map((row) => row.phone).filter(Boolean)).size;
-        setStats({ bills: data.length, revenue, customers });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [location]);
-
-  if (!stats) return null;
-
-  const tiles = [
-    { icon: ReceiptCheck, value: stats.bills, label: t('todaysBillsLabel') },
-    { icon: CurrencyRupee, value: inr(stats.revenue), label: t('todaysRevenueLabel') },
-    { icon: Users01, value: stats.customers, label: t('customersServedLabel') },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      {tiles.map(({ icon: Icon, value, label }) => (
-        <div
-          key={label}
-          className="flex flex-col gap-3.5 rounded-xl bg-primary p-5 shadow-xs ring-1 ring-secondary ring-inset"
-        >
-          <span className="flex size-10 items-center justify-center rounded-lg bg-brand-primary text-fg-brand-primary">
-            <Icon className="size-5" />
-          </span>
-          <div className="flex flex-col gap-0.5">
-            <p className="text-display-xs font-bold text-primary tabular-nums">{value}</p>
-            <p className="text-sm font-medium text-tertiary">{label}</p>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // /shop-admin used to be a page of its own. Old bookmarks (and the Customers
 // page's sidebar link) still land here and open the Shop Admin section, then
@@ -159,6 +111,10 @@ export default function App() {
   const [orderItems, setOrderItems] = useState([]);
   // Which tab the first step shows: 'custom' masala or 'readymade' products.
   const [orderMode, setOrderMode] = useState('custom');
+  // True when the order started as ready-made products: the customer details
+  // screen is skipped right after "choose" and shown just before the final
+  // bill instead, once goToNextProforma runs out of custom items to detail.
+  const [customerAtEnd, setCustomerAtEnd] = useState(false);
   // Per custom-masala item id: the priced bill from its proforma, and the raw
   // edits behind it, so "Change" on the final bill reopens it as it was left.
   const [proformaBills, setProformaBills] = useState({});
@@ -203,6 +159,7 @@ export default function App() {
       setCustomer({ ...emptyCustomer(location), ...pendingReorder.customer });
       setOrderItems(items);
       setOrderMode(items.some((i) => i.kind === 'custom') ? 'custom' : 'readymade');
+      setCustomerAtEnd(false);
       setProformaBills({});
       setProformaEdits({});
       setMasalaDetails({});
@@ -221,6 +178,7 @@ export default function App() {
     setStep('start');
     setCustomer(emptyCustomer(location));
     setOrderItems([]);
+    setCustomerAtEnd(false);
     setProformaBills({});
     setProformaEdits({});
     setMasalaDetails({});
@@ -247,7 +205,7 @@ export default function App() {
       setStep('details');
       return;
     }
-    setStep('review');
+    setStep(customerAtEnd ? 'customer' : 'review');
   }
 
   function handleDetailsSaved(details) {
@@ -284,18 +242,40 @@ export default function App() {
     // "Credit" is a payment method, not just a note -- the customer now
     // owes this bill's total, so it goes straight into their khata balance
     // instead of the shop having to remember to log it separately.
+    const invoiceLabel = logged.find((b) => b?.orderNo)?.orderNo || logged.find((b) => b?.billNo)?.billNo;
     if (customer.paymentMethod === 'credit') {
-      const billNo = logged.find((b) => b?.billNo)?.billNo;
       addLedgerEntry({
         phone: customer.phone,
         customerName: customer.name,
         locationId: location?.id,
         entryType: 'charge',
         amount: finalBills.reduce((sum, b) => sum + b.total, 0),
-        note: billNo ? `${t('billNoLabel')} ${billNo}` : null,
+        note: invoiceLabel ? `${t('billNoLabel')} ${invoiceLabel}` : null,
       });
     }
-    setBills(finalBills.map((b, i) => ({ ...b, id: logged[i]?.id ?? null, billNo: logged[i]?.billNo ?? null })));
+    // Part payment (docs/supabase-setup.md §17c): whatever wasn't paid now
+    // goes straight onto the customer's existing khata balance, same as a
+    // full credit sale above -- just for the remainder instead of the
+    // whole total.
+    const grandTotal = finalBills.reduce((sum, b) => sum + b.total, 0);
+    if (customer.paidAmount != null && customer.paidAmount < grandTotal) {
+      addLedgerEntry({
+        phone: customer.phone,
+        customerName: customer.name,
+        locationId: location?.id,
+        entryType: 'charge',
+        amount: grandTotal - customer.paidAmount,
+        note: invoiceLabel ? t('partPaymentNote').replace('{billNo}', invoiceLabel) : t('partPaymentNoteNoBillNo'),
+      });
+    }
+    setBills(
+      finalBills.map((b, i) => ({
+        ...b,
+        id: logged[i]?.id ?? null,
+        billNo: logged[i]?.billNo ?? null,
+        orderNo: logged[i]?.orderNo ?? null,
+      }))
+    );
     setConfirming(false);
     setStep('share');
   }
@@ -304,7 +284,9 @@ export default function App() {
     return <LocationLogin onLoggedIn={setLocation} />;
   }
 
-  const screenSteps = SCREEN_CLIENT_STEPS[step] || [];
+  const stepLabelKeys = customerAtEnd ? LATE_CUSTOMER_STEP_KEYS : EARLY_CUSTOMER_STEP_KEYS;
+  const screenStepIndex = stepLabelKeys.indexOf(STEP_KEY_FOR_SCREEN[step]);
+  const screenSteps = screenStepIndex === -1 ? [] : [screenStepIndex];
   const customItems = orderItems.filter((i) => i.kind === 'custom');
   const editingItem = step === 'proforma' || step === 'details' ? orderItems.find((i) => i.id === editingId) : null;
 
@@ -319,6 +301,7 @@ export default function App() {
           onClick: () => setView('billing'),
         },
         { label: t('customersNavLink'), icon: Users01, href: '/customers' },
+        { label: t('ordersNavLink'), icon: ReceiptCheck, href: '/orders' },
       ],
     },
     {
@@ -343,7 +326,7 @@ export default function App() {
       {view === 'billing' && step !== 'start' && (
         <nav aria-label={t('billingStepsLabel')} className="px-4 pt-6 lg:px-8">
           <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
-            {CLIENT_STEP_LABEL_KEYS.map((labelKey, i) => {
+            {stepLabelKeys.map((labelKey, i) => {
               const active = screenSteps.includes(i);
               const done = i < Math.min(...screenSteps);
               return (
@@ -366,7 +349,7 @@ export default function App() {
                   >
                     {t(labelKey)}
                   </span>
-                  {i < CLIENT_STEP_LABEL_KEYS.length - 1 && <span className="mx-1 h-px w-4 bg-border-secondary sm:w-8" />}
+                  {i < stepLabelKeys.length - 1 && <span className="mx-1 h-px w-4 bg-border-secondary sm:w-8" />}
                 </li>
               );
             })}
@@ -386,8 +369,6 @@ export default function App() {
             <>
               <PageHeader title={location.name} description={t('startScreenHint')} />
               <div className="flex flex-col gap-5 px-4 pt-8 lg:px-8">
-                <TodayStats location={location} />
-
                 <button
                   type="button"
                   onClick={() => setStep('choose')}
@@ -449,7 +430,8 @@ export default function App() {
             <OrderTypeChoice
               onChoose={(mode) => {
                 setOrderMode(mode);
-                setStep('customer');
+                setCustomerAtEnd(mode === 'readymade');
+                setStep(mode === 'readymade' ? 'order' : 'customer');
               }}
               onBack={() => setStep('start')}
             />
@@ -459,8 +441,8 @@ export default function App() {
             <CustomerDetails
               customer={customer}
               onChange={setCustomer}
-              onBack={() => setStep('choose')}
-              onNext={() => setStep('order')}
+              onBack={() => setStep(customerAtEnd ? 'order' : 'choose')}
+              onNext={() => setStep(customerAtEnd ? 'review' : 'order')}
             />
           )}
 
@@ -468,7 +450,7 @@ export default function App() {
             <OrderBuilder
               orderItems={orderItems}
               onChange={setOrderItems}
-              onBack={() => setStep('customer')}
+              onBack={() => setStep(customerAtEnd ? 'choose' : 'customer')}
               onNext={() => goToNextProforma()}
               mode={orderMode}
               onModeChange={setOrderMode}
@@ -514,7 +496,7 @@ export default function App() {
               masalaDetails={masalaDetails}
               onChange={setOrderItems}
               onEditItem={handleEditItem}
-              onBack={() => setStep('order')}
+              onBack={() => setStep(customerAtEnd ? 'customer' : 'order')}
               onNext={handleConfirmOrder}
               isSubmitting={confirming}
               pricingConfig={pricingConfig}

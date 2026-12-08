@@ -2,7 +2,10 @@
 // URL -- never touches Supabase. Spans three months so the analytics trend
 // and growth figures have something to show. Remove this block once the
 // demo phase is done.
-export const DEMO_ROWS = [
+// A few rows are marked ready-made (`kind: 'product'`) below, after the
+// array closes, purely so the Order Type Split demo panel has both kinds
+// to show -- none of the hand-written rows below set `kind` themselves.
+const RAW_DEMO_ROWS = [
   {
     id: 'demo-1',
     created_at: '2026-09-04T10:05:00Z',
@@ -290,6 +293,8 @@ export const DEMO_ROWS = [
     ],
   },
 ];
+
+export const DEMO_ROWS = RAW_DEMO_ROWS.map((row, i) => ({ ...row, kind: i % 4 === 0 ? 'product' : 'custom' }));
 
 export const DEMO_STORAGE_KEY = 'shindraj_admin_demo';
 
