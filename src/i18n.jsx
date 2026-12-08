@@ -174,6 +174,7 @@ const STRINGS = {
     noProductMatch: 'No products match that search.',
     decreaseQty: 'One less',
     increaseQty: 'One more',
+    quantityLabel: 'Quantity',
 
     productsManagerTitle: 'Products & Stock',
     productsTableTitle: 'Products',
@@ -553,6 +554,7 @@ const STRINGS = {
     noProductMatch: 'या शोधाशी जुळणारा पदार्थ नाही.',
     decreaseQty: 'एक कमी',
     increaseQty: 'एक जास्त',
+    quantityLabel: 'प्रमाण',
 
     productsManagerTitle: 'पदार्थ आणि स्टॉक',
     productsTableTitle: 'पदार्थ',

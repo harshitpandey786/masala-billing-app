@@ -12,7 +12,8 @@ import BackButton from '../components/shell/BackButton.jsx';
 import ProductScanner from '../components/ProductScanner.jsx';
 import { ProductThumb } from '../components/ProductThumb.jsx';
 import { masalaTypeColorFor } from '../utils/masalaTypeColor.js';
-import { STEP_QTY, addProductItem, roundQty, unitAbbrev } from '../orderItems.js';
+import { STEP_QTY, addProductItem, roundQty } from '../orderItems.js';
+import { QtyInput } from '../components/QtyInput.jsx';
 import { detailsParts } from '../masalaDetails.js';
 import { SELECTED_BRAND_BUTTON_GROUP } from '../components/LanguageToggle.jsx';
 
@@ -81,6 +82,10 @@ export default function FinalBill({
       return;
     }
     onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty: next } : i)));
+  }
+
+  function setQty(item, qty) {
+    onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty } : i)));
   }
 
   function handleRemove(id) {
@@ -173,10 +178,7 @@ export default function FinalBill({
                               icon={Minus}
                               onClick={() => changeQty(item, -step)}
                             />
-                            <span className="min-w-8 text-center text-sm font-semibold text-primary tabular-nums">
-                              {item.qty}
-                              {item.unit !== 'piece' && <span className="font-normal text-tertiary"> {unitAbbrev(item.unit)}</span>}
-                            </span>
+                            <QtyInput item={item} label={t('quantityLabel')} onCommit={(qty) => setQty(item, qty)} />
                             <ButtonUtility
                               size="xs"
                               color="secondary"

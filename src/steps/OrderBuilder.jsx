@@ -10,7 +10,10 @@ import BackButton from '../components/shell/BackButton.jsx';
 import { ProductThumb } from '../components/ProductThumb.jsx';
 import { masalaTypeColorFor } from '../utils/masalaTypeColor.js';
 import ProductScanner from '../components/ProductScanner.jsx';
-import { STEP_QTY, addProductItem, roundQty, unitAbbrev } from '../orderItems.js';
+import { STEP_QTY, addProductItem, roundQty } from '../orderItems.js';
+import { QtyInput } from '../components/QtyInput.jsx';
+
+const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
 // Client step 1, "understand the order". Starts on whichever kind the
 // counter picked (custom masala or ready-made); the tabs let them add the
@@ -65,6 +68,10 @@ export default function OrderBuilder({
       return;
     }
     onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty: next } : i)));
+  }
+
+  function setQty(item, qty) {
+    onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty } : i)));
   }
 
   const tabs = [
@@ -301,10 +308,7 @@ export default function OrderBuilder({
                               icon={Minus}
                               onClick={() => changeQty(item, -(STEP_QTY[item.unit] ?? 1))}
                             />
-                            <span className="min-w-8 text-center text-sm font-semibold text-primary tabular-nums">
-                              {item.qty}
-                              {item.unit !== 'piece' && <span className="font-normal text-tertiary"> {unitAbbrev(item.unit)}</span>}
-                            </span>
+                            <QtyInput item={item} label={t('quantityLabel')} onCommit={(qty) => setQty(item, qty)} />
                             <ButtonUtility
                               size="xs"
                               color="secondary"
@@ -312,6 +316,9 @@ export default function OrderBuilder({
                               icon={Plus}
                               onClick={() => changeQty(item, STEP_QTY[item.unit] ?? 1)}
                             />
+                            <span className="ml-auto pl-2 text-md font-bold text-primary tabular-nums">
+                              {inr(item.qty * item.unitPrice)}
+                            </span>
                           </div>
                         ) : (
                           <p className="text-sm text-tertiary">{t('customMasalaTitle')}</p>
