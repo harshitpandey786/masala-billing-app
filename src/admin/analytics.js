@@ -5,6 +5,7 @@
 // rows and this just crunches them, so it's cheap to unit test directly.
 
 const MONTH_LABEL_FORMATTER = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' });
+const DAY_LABEL_FORMATTER = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' });
 
 function monthKey(orderDate) {
   return (orderDate || '').slice(0, 7); // 'YYYY-MM-DD' -> 'YYYY-MM'
@@ -13,6 +14,23 @@ function monthKey(orderDate) {
 function monthLabel(key) {
   const [year, month] = key.split('-').map(Number);
   return MONTH_LABEL_FORMATTER.format(new Date(year, month - 1, 1));
+}
+
+// Monday-start week key for `order_date` -- 'YYYY-MM-DD' of that week's
+// Monday, so two dates in the same Mon-Sat span land in the same bucket.
+function weekKey(orderDate) {
+  if (!orderDate) return null;
+  const d = new Date(`${orderDate}T00:00:00`);
+  const dayOfWeek = (d.getDay() + 6) % 7; // Mon=0 ... Sun=6
+  d.setDate(d.getDate() - dayOfWeek);
+  return d.toISOString().slice(0, 10);
+}
+
+function weekLabel(mondayKey) {
+  const monday = new Date(`${mondayKey}T00:00:00`);
+  const saturday = new Date(monday);
+  saturday.setDate(saturday.getDate() + 5);
+  return `${DAY_LABEL_FORMATTER.format(monday)} – ${DAY_LABEL_FORMATTER.format(saturday)}`;
 }
 
 export function computeAnalytics(rows) {
@@ -83,6 +101,50 @@ export function computeAnalytics(rows) {
     .sort((a, b) => b.revenue - a.revenue)
     .map((s) => ({ ...s, sharePct: totalRevenue ? (s.revenue / totalRevenue) * 100 : 0 }));
 
+  // ---- buyer locations: revenue by the free-text `area` the customer
+  // gave at checkout -- "where are orders actually coming from".
+  const areaBuckets = new Map();
+  for (const row of rows) {
+    const key = (row.area || '').trim() || 'unknown';
+    const bucket = areaBuckets.get(key) || { area: key, revenue: 0, bills: 0 };
+    bucket.revenue += Number(row.total) || 0;
+    bucket.bills += 1;
+    areaBuckets.set(key, bucket);
+  }
+  const areaBreakdown = [...areaBuckets.values()]
+    .sort((a, b) => b.revenue - a.revenue)
+    .map((a) => ({ ...a, sharePct: totalRevenue ? (a.revenue / totalRevenue) * 100 : 0 }))
+    .slice(0, 10);
+
+  // ---- order type: custom masala vs ready-made/loose products ----
+  const orderTypeBuckets = new Map();
+  for (const row of rows) {
+    const key = row.kind === 'product' ? 'readymade' : 'custom';
+    const bucket = orderTypeBuckets.get(key) || { key, revenue: 0, bills: 0 };
+    bucket.revenue += Number(row.total) || 0;
+    bucket.bills += 1;
+    orderTypeBuckets.set(key, bucket);
+  }
+  const orderTypeBreakdown = [...orderTypeBuckets.values()]
+    .sort((a, b) => b.revenue - a.revenue)
+    .map((o) => ({ ...o, sharePct: totalRevenue ? (o.revenue / totalRevenue) * 100 : 0 }));
+
+  // ---- week-to-week split (Monday-start weeks), same shape as
+  // monthlyTrend above but finer-grained -- for "how did this month break
+  // down week by week".
+  const weekBuckets = new Map();
+  for (const row of rows) {
+    const key = weekKey(row.order_date);
+    if (!key) continue;
+    const bucket = weekBuckets.get(key) || { week: key, revenue: 0, bills: 0 };
+    bucket.revenue += Number(row.total) || 0;
+    bucket.bills += 1;
+    weekBuckets.set(key, bucket);
+  }
+  const weeklyBreakdown = [...weekBuckets.values()]
+    .sort((a, b) => (a.week < b.week ? -1 : 1))
+    .map((bucket) => ({ ...bucket, label: weekLabel(bucket.week) }));
+
   // ---- customers: totals, repeat rate, top spenders ----
   const customerBuckets = new Map();
   for (const row of rows) {
@@ -131,6 +193,9 @@ export function computeAnalytics(rows) {
     topItems,
     channelBreakdown,
     shopBreakdown,
+    areaBreakdown,
+    orderTypeBreakdown,
+    weeklyBreakdown,
     topCustomers,
     inactiveCustomers,
   };

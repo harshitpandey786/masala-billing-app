@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChartSquare02, Building07, LogOut01, Package, ShoppingCart01, Tag03, Users01 } from '@untitledui/icons';
+import { BarChartSquare02, Building07, LogOut01, Package, Receipt, ShoppingCart01, Tag03, Users01 } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
 import AppShell from '../components/shell/AppShell.jsx';
 import AdminLogin from './AdminLogin.jsx';
@@ -59,6 +59,8 @@ export default function AdminApp() {
       label: t('adminNavOwner'),
       items: [
         viewItem('overview', t('analyticsTitle'), BarChartSquare02),
+        viewItem('orders', t('ordersNavLink'), Receipt),
+        viewItem('customers', t('customersNavLink'), Users01),
         viewItem('pricing', t('pricingManagerTitle'), Tag03),
         viewItem('products', t('productsManagerTitle'), Package),
         viewItem('shops', t('locationsManagerTitle'), Building07),
@@ -66,10 +68,7 @@ export default function AdminApp() {
     },
     {
       label: t('adminNavLinks'),
-      items: [
-        { label: t('backToBilling'), href: shopUrl('/'), icon: ShoppingCart01 },
-        { label: t('customersNavLink'), href: shopUrl('/customers'), icon: Users01 },
-      ],
+      items: [{ label: t('backToBilling'), href: shopUrl('/'), icon: ShoppingCart01 }],
     },
   ];
 

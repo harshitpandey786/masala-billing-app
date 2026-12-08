@@ -3,6 +3,8 @@ import { ArrowRight, Edit03, Minus, Package, Plus, Trash01 } from '@untitledui/i
 import { Button } from '@/components/base/buttons/button';
 import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { ButtonGroup, ButtonGroupItem } from '@/components/base/button-group/button-group';
+import { Input } from '@/components/base/input/input';
+import { Toggle } from '@/components/base/toggle/toggle';
 import { cx } from '@/utils/cx';
 import { useLanguage, masalaTypeLabel } from '../i18n.jsx';
 import PageHeader from '../components/shell/PageHeader.jsx';
@@ -45,6 +47,8 @@ export default function FinalBill({
   const total = orderItems.reduce((sum, item) => sum + itemAmount(item, proformaBills), 0);
   const upiHandles = pricingConfig?.upi_handles || [];
   const needsUpiHandle = customer.paymentMethod === 'upi' && upiHandles.length > 0 && !customer.upiHandleId;
+  const isPartPayment = customer.paidAmount != null;
+  const needsPartPaymentFix = isPartPayment && !(customer.paidAmount > 0 && customer.paidAmount < total);
 
   function setPaymentMethod(method) {
     onCustomerChange({ ...customer, paymentMethod: method, upiHandleId: method === 'upi' ? customer.upiHandleId : null });
@@ -52,6 +56,18 @@ export default function FinalBill({
 
   function setUpiHandle(handleId) {
     onCustomerChange({ ...customer, upiHandleId: handleId });
+  }
+
+  // Toggling on starts at half the total (a sensible first guess for "paid
+  // some now"), rather than the full amount which would just mean "not a
+  // part payment" -- the operator still edits it to whatever was actually
+  // handed over.
+  function togglePartPayment(on) {
+    onCustomerChange({ ...customer, paidAmount: on ? Math.round(total / 2) : null });
+  }
+
+  function setPaidAmount(value) {
+    onCustomerChange({ ...customer, paidAmount: value === '' ? 0 : Number(value) });
   }
 
   function addProduct(product) {
@@ -228,6 +244,35 @@ export default function FinalBill({
               <p className="text-xs text-tertiary">{t('upiHandleHint')}</p>
             </div>
           )}
+
+          <div className="flex flex-col gap-3 border-t border-secondary pt-4">
+            <Toggle
+              size="md"
+              label={t('partPaymentToggleLabel')}
+              isSelected={isPartPayment}
+              onChange={togglePartPayment}
+            />
+            {isPartPayment && (
+              <div className="flex flex-wrap items-end gap-3">
+                <Input
+                  size="sm"
+                  type="number"
+                  label={t('partPaymentAmountLabel')}
+                  placeholder="₹"
+                  value={String(customer.paidAmount ?? '')}
+                  onChange={setPaidAmount}
+                  isInvalid={needsPartPaymentFix}
+                  className="w-36"
+                />
+                {!needsPartPaymentFix && (
+                  <p className="pb-2 text-sm text-tertiary">
+                    {t('partPaymentDueLabel')} <span className="font-semibold text-primary tabular-nums">{inr(total - customer.paidAmount)}</span>
+                  </p>
+                )}
+              </div>
+            )}
+            {needsPartPaymentFix && <p className="text-sm text-error-primary">{t('partPaymentAmountHint')}</p>}
+          </div>
         </section>
 
         {/* Second in the DOM so on narrower screens the total and Confirm sit
@@ -239,7 +284,7 @@ export default function FinalBill({
           </div>
           <button
             type="button"
-            disabled={orderItems.length === 0 || isSubmitting || needsUpiHandle}
+            disabled={orderItems.length === 0 || isSubmitting || needsUpiHandle || needsPartPaymentFix}
             onClick={onNext}
             className="group flex w-full items-center justify-between gap-3 rounded-xl bg-white px-5 py-4 text-left text-fg-brand-primary shadow-sm transition duration-150 ease-linear hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-60"
           >

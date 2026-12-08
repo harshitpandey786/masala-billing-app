@@ -33,6 +33,23 @@ export async function logOrderToSupabase(customer, bills, location) {
     return bills.map(() => null);
   }
 
+  // One order-wide bill code (LBG-001, ...), not one per line item -- see
+  // docs/supabase-setup.md §17b. Only shops with a `code` set get one;
+  // others just keep the old numeric bill_no until theirs is set.
+  let orderNo = null;
+  if (location?.code) {
+    try {
+      const { data, error } = await withTimeout(
+        supabase.rpc('next_order_no', { p_location_id: location.id, p_code: location.code }),
+        SUPABASE_TIMEOUT_MS
+      );
+      if (error) console.error('Failed to generate order number', error);
+      else orderNo = data ?? null;
+    } catch (err) {
+      console.error('Failed to generate order number', err);
+    }
+  }
+
   const billRows = bills.map((bill) => ({
     order_date: customer.date,
     customer_name: customer.name,
@@ -59,10 +76,14 @@ export async function logOrderToSupabase(customer, bills, location) {
     // Only sent when there is something to save, so orders without step 2
     // details work even before the `details` column exists.
     ...(hasDetails(bill.details) ? { details: bill.details } : {}),
+    ...(orderNo ? { order_no: orderNo } : {}),
+    // Part payment (docs/supabase-setup.md §17c): null/omitted means "paid
+    // in full", same as before this feature existed.
+    ...(customer.paidAmount != null ? { paid_amount: customer.paidAmount } : {}),
   }));
 
   const insert = (rows) =>
-    withTimeout(supabase.from('bills').insert(rows).select('id, bill_no'), SUPABASE_TIMEOUT_MS);
+    withTimeout(supabase.from('bills').insert(rows).select('id, bill_no, order_no'), SUPABASE_TIMEOUT_MS);
 
   // Columns added after the original `bills` table -- if a migration for
   // one hasn't been run yet, strip just that column and retry rather than
@@ -72,6 +93,8 @@ export async function logOrderToSupabase(customer, bills, location) {
   const OPTIONAL_COLUMNS = [
     ['details', 'docs/supabase-setup.md §11'],
     ['payment_method', 'docs/supabase-setup.md §13'],
+    ['order_no', 'docs/supabase-setup.md §17b'],
+    ['paid_amount', 'docs/supabase-setup.md §17c'],
   ];
 
   try {
@@ -91,7 +114,7 @@ export async function logOrderToSupabase(customer, bills, location) {
       console.error('Failed to log order to Supabase', error);
       return bills.map(() => null);
     }
-    return data.map((row) => ({ id: row.id, billNo: row.bill_no }));
+    return data.map((row) => ({ id: row.id, billNo: row.bill_no, orderNo: row.order_no ?? null }));
   } catch (err) {
     console.error('Failed to log order to Supabase', err);
     return bills.map(() => null);
@@ -132,6 +155,75 @@ export async function markBillsPaid(billIds) {
     return { error };
   } catch (err) {
     console.error('Failed to mark bill paid in Supabase', err);
+    return { error: err };
+  }
+}
+
+/**
+ * Soft delete (docs/supabase-setup.md §17a) -- every list/aggregate read of
+ * `bills` filters out `deleted_at is not null`, so this just hides the rows
+ * rather than removing them; `restoreRows` undoes it. Used both for "delete
+ * this order" (every row sharing one order's id set) and "delete this
+ * customer" (every row for a phone, see `deleteCustomerBills` below).
+ */
+export async function deleteOrderRows(billIds) {
+  if (!supabase || billIds.length === 0) return { error: null };
+  try {
+    const { error } = await supabase
+      .from('bills')
+      .update({ deleted_at: new Date().toISOString() })
+      .in('id', billIds);
+    if (error) console.error('Failed to delete order in Supabase', error);
+    return { error };
+  } catch (err) {
+    console.error('Failed to delete order in Supabase', err);
+    return { error: err };
+  }
+}
+
+export async function restoreRows(billIds) {
+  if (!supabase || billIds.length === 0) return { error: null };
+  try {
+    const { error } = await supabase.from('bills').update({ deleted_at: null }).in('id', billIds);
+    if (error) console.error('Failed to restore order in Supabase', error);
+    return { error };
+  } catch (err) {
+    console.error('Failed to restore order in Supabase', err);
+    return { error: err };
+  }
+}
+
+/**
+ * Deleting "a customer" soft-deletes their bill rows -- every shop's when
+ * `locationId` is omitted (master `/admin`, full access), or just one
+ * shop's own rows for that phone when scoped (Shop Admin -- leaves that
+ * customer's history at other shops untouched).
+ */
+export async function deleteCustomerBills(phone, { locationId } = {}) {
+  if (!supabase || !phone) return { error: null };
+  try {
+    let query = supabase.from('bills').update({ deleted_at: new Date().toISOString() }).eq('phone', phone);
+    if (locationId) query = query.eq('location_id', locationId);
+    const { error } = await query;
+    if (error) console.error('Failed to delete customer in Supabase', error);
+    return { error };
+  } catch (err) {
+    console.error('Failed to delete customer in Supabase', err);
+    return { error: err };
+  }
+}
+
+// Mirrors deleteCustomerBills, for the master admin's undo.
+export async function restoreCustomerBills(phone, { locationId } = {}) {
+  if (!supabase || !phone) return { error: null };
+  try {
+    let query = supabase.from('bills').update({ deleted_at: null }).eq('phone', phone);
+    if (locationId) query = query.eq('location_id', locationId);
+    const { error } = await query;
+    if (error) console.error('Failed to restore customer in Supabase', error);
+    return { error };
+  } catch (err) {
+    console.error('Failed to restore customer in Supabase', err);
     return { error: err };
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, SearchLg, X } from '@untitledui/icons';
+import { ChevronRight, RefreshCw01, SearchLg, Trash01, X } from '@untitledui/icons';
 import { Table, TableCard } from '@/components/application/table/table';
 import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
@@ -45,11 +45,23 @@ function StatTile({ label, value }) {
 // both on the admin dashboard (with the shared date-range filter and the
 // bills/revenue/customers stat tiles) and on the public, no-password
 // Customers page counter staff use while billing (without those tiles).
-export default function CustomerList({ demoMode, fromDate = '', toDate = '', showStats = true, onSelectCustomer }) {
+export default function CustomerList({
+  demoMode,
+  fromDate = '',
+  toDate = '',
+  showStats = true,
+  onSelectCustomer,
+  showDeleted = false,
+  onDeleteCustomer,
+  onRestoreCustomer,
+}) {
   const { t, lang } = useLanguage();
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
   const [status, setStatus] = useState(demoMode || supabase ? 'loading' : 'not_configured');
+  const [reloadToken, setReloadToken] = useState(0);
+  const [confirmPhone, setConfirmPhone] = useState(null);
+  const [workingPhone, setWorkingPhone] = useState(null);
 
   const debouncedSearch = useDebounced(search, 300);
 
@@ -89,6 +101,7 @@ export default function CustomerList({ demoMode, fromDate = '', toDate = '', sho
       }
       if (fromDate) query = query.gte('order_date', fromDate);
       if (toDate) query = query.lte('order_date', toDate);
+      query = showDeleted ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null);
 
       const { data, error } = await query;
       if (cancelled) return;
@@ -105,7 +118,22 @@ export default function CustomerList({ demoMode, fromDate = '', toDate = '', sho
     return () => {
       cancelled = true;
     };
-  }, [demoMode, debouncedSearch, fromDate, toDate]);
+  }, [demoMode, debouncedSearch, fromDate, toDate, showDeleted, reloadToken]);
+
+  async function handleDelete(phone) {
+    setWorkingPhone(phone);
+    await onDeleteCustomer(phone);
+    setWorkingPhone(null);
+    setConfirmPhone(null);
+    setReloadToken((t) => t + 1);
+  }
+
+  async function handleRestore(phone) {
+    setWorkingPhone(phone);
+    await onRestoreCustomer(phone);
+    setWorkingPhone(null);
+    setReloadToken((t) => t + 1);
+  }
 
   const stats = useMemo(() => {
     const totalRevenue = rows.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
@@ -202,15 +230,47 @@ export default function CustomerList({ demoMode, fromDate = '', toDate = '', sho
                     {c.lastOrderDate ? dateFormatter.format(new Date(c.lastOrderDate)) : '—'}
                   </Table.Cell>
                   <Table.Cell className="px-4">
-                    <div className="flex justify-end">
-                      <Button
-                        size="sm"
-                        color="link-gray"
-                        iconTrailing={ChevronRight}
-                        onClick={() => onSelectCustomer(c.phone)}
-                      >
-                        {t('viewDetails')}
-                      </Button>
+                    <div className="flex justify-end gap-2">
+                      {showDeleted && onRestoreCustomer && (
+                        <Button
+                          size="sm"
+                          color="secondary"
+                          iconLeading={RefreshCw01}
+                          isLoading={workingPhone === c.phone}
+                          onClick={() => handleRestore(c.phone)}
+                        >
+                          {t('restore')}
+                        </Button>
+                      )}
+                      {!showDeleted && onDeleteCustomer && confirmPhone === c.phone && (
+                        <>
+                          <Button size="sm" color="primary-destructive" isLoading={workingPhone === c.phone} onClick={() => handleDelete(c.phone)}>
+                            {t('confirmDelete')}
+                          </Button>
+                          <Button size="sm" color="secondary" onClick={() => setConfirmPhone(null)}>
+                            {t('cancel')}
+                          </Button>
+                        </>
+                      )}
+                      {!showDeleted && onDeleteCustomer && confirmPhone !== c.phone && (
+                        <Button
+                          size="sm"
+                          color="secondary-destructive"
+                          iconLeading={Trash01}
+                          aria-label={t('deleteCustomer')}
+                          onClick={() => setConfirmPhone(c.phone)}
+                        />
+                      )}
+                      {!showDeleted && (
+                        <Button
+                          size="sm"
+                          color="link-gray"
+                          iconTrailing={ChevronRight}
+                          onClick={() => onSelectCustomer(c.phone)}
+                        >
+                          {t('viewDetails')}
+                        </Button>
+                      )}
                     </div>
                   </Table.Cell>
                 </Table.Row>

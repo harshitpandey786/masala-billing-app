@@ -760,3 +760,79 @@ KYC/bank linking the shop would set up directly with that provider, charges
 a per-transaction fee, and -- since this app has no backend -- would need a
 small serverless function to hold the API key and receive the webhook. Not
 built here; ask for it if/when that trade-off is worth making.
+
+## 17. Soft delete, shop-coded bill numbers, part payment
+
+Three independent additions, same "run any subset, everything else keeps
+working" rule as §12.
+
+**17a. Soft delete** -- orders and customers are never hard-deleted; a
+delete just stamps `deleted_at`, so Admin can always restore one:
+
+```sql
+alter table public.bills add column if not exists deleted_at timestamptz;
+```
+
+Until this is run, the delete buttons in Shop Admin and `/admin` simply
+fail (console error) rather than removing anything. No new policy/grant
+needed -- §2 already lets `anon` update `bills` broadly... actually it
+doesn't (only `notes`/`paid` have narrow update grants so far), so this
+also needs its own narrow grant:
+
+```sql
+grant update (deleted_at) on public.bills to anon;
+```
+
+**17b. Shop-coded bill numbers** -- a short code per shop (`LBG`, `SWR`,
+`KRD`, `OLN`, ...) and a per-shop sequence, combined into one order-wide
+number (`LBG-001`) shared by every line item of that order -- unlike the
+old `bill_no` (§7), which is one global sequence per *row*.
+
+```sql
+alter table public.locations add column if not exists code text;
+alter table public.bills add column if not exists order_no text;
+
+create table if not exists public.location_bill_counters (
+  location_id uuid primary key references public.locations(id) on delete cascade,
+  next_seq int not null default 1
+);
+
+alter table public.location_bill_counters enable row level security;
+create policy "Allow anonymous read/write" on public.location_bill_counters for all to anon using (true) with check (true);
+grant usage on schema public to anon;
+grant select, insert, update on public.location_bill_counters to anon;
+
+-- Atomic per-shop counter, same pattern as decrement_stock (§8): the
+-- insert-or-increment and the read happen in one statement so two bills
+-- confirmed at the same shop in the same second never collide.
+create or replace function public.next_order_no(p_location_id uuid, p_code text)
+returns text language plpgsql as $$
+declare v_seq int;
+begin
+  insert into public.location_bill_counters (location_id, next_seq) values (p_location_id, 2)
+  on conflict (location_id) do update set next_seq = location_bill_counters.next_seq + 1
+  returning next_seq - 1 into v_seq;
+  return p_code || '-' || lpad(v_seq::text, 3, '0');
+end;
+$$;
+
+grant execute on function public.next_order_no to anon;
+grant update (order_no) on public.bills to anon;
+```
+
+Then set each shop's **Shop Code** in `/admin` → **Shops**. A shop with no
+code keeps showing the old numeric bill number until one is set; numbering
+starts at `001` from whenever the code is set, with no attempt to
+renumber past bills.
+
+**17c. Part payment** -- how much of the total was actually collected at
+confirm time; the rest is added to that customer's existing khata balance
+(§12b), collectible the same way any credit sale already is:
+
+```sql
+alter table public.bills add column if not exists paid_amount numeric;
+```
+
+No new policy/grant needed -- §2 already lets `anon` insert this column on
+`bills`. Until this is run, bills still save normally; only the paid
+amount is left off (same fallback behavior as §11/§13).
