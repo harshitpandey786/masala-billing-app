@@ -102,6 +102,7 @@ export default function AdminProducts() {
   const [stockLevels, setStockLevels] = useState([]);
   const [status, setStatus] = useState(supabase ? 'loading' : 'not_configured');
   const [savedFlash, setSavedFlash] = useState('');
+  const [showHidden, setShowHidden] = useState(false);
 
   async function loadAll() {
     if (!supabase) return;
@@ -133,6 +134,11 @@ export default function AdminProducts() {
 
   if (status === 'not_configured') return null;
 
+  // Retired products stay in the table (past bills point at them) but are
+  // switched off -- keep them out of the way unless asked for.
+  const hiddenCount = products.filter((p) => !p.is_active).length;
+  const shownProducts = showHidden ? products : products.filter((p) => p.is_active);
+
   return (
     <section className="rounded-2xl bg-primary shadow-xs ring-1 ring-secondary ring-inset">
       {/* The page header already names this section; this row only carries
@@ -151,10 +157,24 @@ export default function AdminProducts() {
 
         {status === 'ready' && (
           <>
-            <ProductTable products={products} locations={locations} onChanged={loadAll} onSaved={() => flash(t('saved'))} />
+            {hiddenCount > 0 && (
+              <div className="flex justify-end">
+                <Button size="sm" color={showHidden ? 'primary' : 'secondary'} onClick={() => setShowHidden((v) => !v)}>
+                  {showHidden ? t('hideHiddenProducts') : t('showHiddenProducts').replace('{count}', hiddenCount)}
+                </Button>
+              </div>
+            )}
+
+            <ProductTable
+              products={shownProducts}
+              allProducts={products}
+              locations={locations}
+              onChanged={loadAll}
+              onSaved={() => flash(t('saved'))}
+            />
 
             <StockGrid
-              products={products}
+              products={shownProducts}
               locations={locations}
               stockLevels={stockLevels}
               onChanged={loadAll}
@@ -167,7 +187,7 @@ export default function AdminProducts() {
   );
 }
 
-function ProductTable({ products, locations, onChanged, onSaved }) {
+function ProductTable({ products, allProducts, locations, onChanged, onSaved }) {
   const { t } = useLanguage();
   const [edits, setEdits] = useState({});
   const [savingId, setSavingId] = useState(null);
@@ -279,13 +299,12 @@ function ProductTable({ products, locations, onChanged, onSaved }) {
     onSaved();
   }
 
-  // Compares the Shindraj website catalog (data/shindraj-catalog.json -- a
-  // snapshot pulled from shindrajmasale.com's WooCommerce store, see that
-  // file) against what's already here, matching on name_en so re-running
-  // this after new products ship on the website only adds what's missing.
+  // Compares the owner's price list (data/shindraj-catalog.json) against
+  // what's already here, matching on name_en so re-running it after the
+  // list grows only adds what's missing.
   function openCatalogPreview() {
     setImportError('');
-    const existingNames = new Set(products.map((p) => p.name_en.trim().toLowerCase()));
+    const existingNames = new Set(allProducts.map((p) => p.name_en.trim().toLowerCase()));
     const newItems = shindrajCatalog.filter((c) => !existingNames.has(c.name_en.trim().toLowerCase()));
     setCatalogPreview({ newItems, skipCount: shindrajCatalog.length - newItems.length });
   }

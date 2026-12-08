@@ -66,9 +66,36 @@ const normalize = (name) =>
 
 const BY_NAME = new Map(WEBSITE_PHOTOS.map(([name, src]) => [normalize(name), src]));
 
+// The shop's price list (data/shindraj-catalog.json) spells some products
+// differently from the website -- point those at the website photo of the
+// same product. Matched on the name before any " - 100 gm" pack suffix.
+const PRICE_LIST_ALIASES = [
+  ["Chicken Malvani Masala", "Malvani Chicken Masala"],
+  ["Mutton Malavani Masala", "Malvani Mutton Masala"],
+  ["Tikhatlal Powder", "Thikhat Lal Mirchi Powder"],
+  ["Kashmiri Powder", "Kashmiri Mirchi Powder"],
+  ["Rajvadi Garam Masala", "Rajwadi Garam Masala"],
+  ["Royal Garam Masale", "Royal Garam Masala"],
+  ["Saavji Kala Masala", "Saoji Kala Masala"],
+  ["Bramhani Goda Masala", "Brahmani Goda Masala"],
+  ["Malvani Kombdi Vada Pith", "Malvani Komdi Vade Pith"],
+  ["Udid Dangar Pith", "Udith Dangar Pith"],
+  ["Thalipeeth Bhajini", "Thali Pith Bhajani"],
+  ["Tilkut/Karal Chutney", "Tilkut Chutney"],
+  ["Tea Masala", "Gavati Tea Masala"],
+  ["Pavbhaj Masala", "Pav Bhaji Masala"],
+  ["Chaat Masala", "Chat Masala"],
+  ["Chicken Lolipop Masala", "Chicken Lollipop Masala"],
+  ["Lasun Techa Chutney", "Kolhapuri Lasun Thecha Chutney"],
+  ["Hirvya Mirchi Cha Kharda", "Hirvi Mirchi Kharda"],
+];
+const ALIAS = new Map(PRICE_LIST_ALIASES.map(([listName, siteName]) => [normalize(listName), BY_NAME.get(normalize(siteName))]));
+
 export function productImageFor(name) {
   const key = normalize(name);
   if (!key) return null;
+  const aliased = ALIAS.get(normalize((name || '').split(' - ')[0]));
+  if (aliased) return aliased;
   if (BY_NAME.has(key)) return BY_NAME.get(key);
   if (key.split(' ').length < 2) return null;
   for (const [known, src] of BY_NAME) {

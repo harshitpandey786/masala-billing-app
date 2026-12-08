@@ -1,6 +1,6 @@
 // Pure aggregation over a list of `bills` rows (same shape as the Supabase
 // `bills` table / DEMO_ROWS) into the figures a small offline FMCG masala
-// business actually wants to see: revenue, growth, best sellers, channel
+// business actually wants to see: revenue, growth, best sellers, shop
 // split, repeat customers. No I/O here -- AdminAnalytics.jsx fetches the
 // rows and this just crunches them, so it's cheap to unit test directly.
 
@@ -59,9 +59,13 @@ export function computeAnalytics(rows) {
     growthPct = prev.revenue > 0 ? ((latest.revenue - prev.revenue) / prev.revenue) * 100 : null;
   }
 
-  // ---- best-selling masala types ----
+  // ---- best-selling masala types -- custom masala only; ready-made lines
+  // have no masala type and are covered by the order-type split below.
   const itemBuckets = new Map();
+  let customRevenue = 0;
   for (const row of rows) {
+    if (row.kind === 'product') continue;
+    customRevenue += Number(row.total) || 0;
     const type = (row.masala_type || 'unknown').toLowerCase();
     const bucket = itemBuckets.get(type) || { type, revenue: 0, qtyKg: 0, bills: 0 };
     bucket.revenue += Number(row.total) || 0;
@@ -71,24 +75,10 @@ export function computeAnalytics(rows) {
   }
   const topItems = [...itemBuckets.values()]
     .sort((a, b) => b.revenue - a.revenue)
-    .map((item) => ({ ...item, sharePct: totalRevenue ? (item.revenue / totalRevenue) * 100 : 0 }));
+    .map((item) => ({ ...item, sharePct: customRevenue ? (item.revenue / customRevenue) * 100 : 0 }));
 
-  // ---- revenue by channel: online, or offline split by store ----
-  const channelBuckets = new Map();
-  for (const row of rows) {
-    const key = row.billing_mode === 'offline' ? row.store || 'offline-other' : 'online';
-    const bucket = channelBuckets.get(key) || { key, revenue: 0, bills: 0 };
-    bucket.revenue += Number(row.total) || 0;
-    bucket.bills += 1;
-    channelBuckets.set(key, bucket);
-  }
-  const channelBreakdown = [...channelBuckets.values()]
-    .sort((a, b) => b.revenue - a.revenue)
-    .map((c) => ({ ...c, sharePct: totalRevenue ? (c.revenue / totalRevenue) * 100 : 0 }));
-
-  // ---- revenue by shop (location_id), independent of the online/offline
-  // channel split above -- this is what each shop actually sold, online
-  // orders included, for the owner's shop-wise performance view.
+  // ---- revenue by shop (location_id) -- what each shop actually sold,
+  // online orders included, for the owner's shop-wise performance view.
   const shopBuckets = new Map();
   for (const row of rows) {
     const key = row.location_id || 'unknown';
@@ -191,7 +181,6 @@ export function computeAnalytics(rows) {
     monthlyTrend,
     growthPct,
     topItems,
-    channelBreakdown,
     shopBreakdown,
     areaBreakdown,
     orderTypeBreakdown,
