@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Database01, XClose } from '@untitledui/icons';
+import { Database01, XClose } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
 import { Select } from '@/components/base/select/select';
@@ -29,23 +29,6 @@ import { deleteCustomerBills, restoreCustomerBills } from '../orderLogger.js';
 // the owner picks one shop from the shop selector and edits that shop's
 // numbers, the same component a shop's own Shop Admin section uses for itself.
 //
-const isoDay = (d) => d.toISOString().slice(0, 10);
-
-// Quick date ranges for the analytics; the From/To pickers still allow any
-// custom range. Same UTC day convention as the bills' order_date.
-function quickRanges() {
-  const now = new Date();
-  const today = isoDay(now);
-  const daysAgo = (n) => isoDay(new Date(now.getTime() - n * 86400000));
-  return [
-    { id: 'all', labelKey: 'rangeAllTime', from: '', to: '' },
-    { id: 'today', labelKey: 'rangeToday', from: today, to: today },
-    { id: '7d', labelKey: 'rangeLast7Days', from: daysAgo(6), to: today },
-    { id: '30d', labelKey: 'rangeLast30Days', from: daysAgo(29), to: today },
-    { id: 'month', labelKey: 'rangeThisMonth', from: `${today.slice(0, 8)}01`, to: today },
-  ];
-}
-
 // Same shop picker the Pricing page uses, pulled out so the Shops page (for
 // its per-shop UPI handles) can use it too.
 function ShopSelector({ locations, selectedLocationId, onSelect, label }) {
@@ -145,9 +128,6 @@ export default function AdminDashboard({ view = 'overview' }) {
       return next;
     });
   }
-
-  const ranges = quickRanges();
-  const activeRangeId = ranges.find((r) => r.from === fromDate && r.to === toDate)?.id ?? 'custom';
 
   if (view === 'pricing') {
     return (
@@ -258,13 +238,10 @@ export default function AdminDashboard({ view = 'overview' }) {
       >
         <div className="flex flex-wrap items-end gap-3">
           <Segmented
-            label={t('dateRangeLabel')}
-            items={ranges.map((r) => ({ ...r, label: t(r.labelKey) }))}
-            activeId={activeRangeId}
-            onSelect={(r) => {
-              setFromDate(r.from);
-              setToDate(r.to);
-            }}
+            label={t('shopNameLabel')}
+            items={[{ id: '', label: t('allShopsLabel') }, ...locations.map((loc) => ({ id: loc.id, label: loc.name }))]}
+            activeId={analyticsShopId}
+            onSelect={(item) => setAnalyticsShopId(item.id)}
           />
           <Input
             type="date"
@@ -275,7 +252,7 @@ export default function AdminDashboard({ view = 'overview' }) {
             className="w-40 sm:w-44"
           />
           <Input type="date" size="sm" label={t('toDate')} value={toDate} onChange={setToDate} className="w-40 sm:w-44" />
-          {activeRangeId === 'custom' && (
+          {(fromDate || toDate) && (
             <Button
               size="sm"
               color="secondary"
@@ -294,14 +271,6 @@ export default function AdminDashboard({ view = 'overview' }) {
       <div className="px-4 lg:px-8">
         <OutstandingCredit />
       </div>
-
-      {analyticsShopId && (
-        <div className="px-4 lg:px-8">
-          <Button size="sm" color="link-gray" iconLeading={ArrowLeft} onClick={() => setAnalyticsShopId('')}>
-            {t('allShopsLabel')}
-          </Button>
-        </div>
-      )}
 
       <AdminAnalytics
         fromDate={fromDate}

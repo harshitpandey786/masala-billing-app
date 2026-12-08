@@ -8,11 +8,10 @@ import LocationLogin from './steps/LocationLogin.jsx';
 import { getStoredLocation, clearStoredLocation } from './locationSession.js';
 import { useLanguage } from './i18n.jsx';
 
-// Front-of-house "what's come in lately" view, read-only -- the same shop
-// sign-in as billing and Customers, but scoped to this shop's own orders
-// (unlike Customers, which is deliberately shared across shops). Deleting
-// an order needs the shop's admin password, so that lives in Shop Admin
-// instead of here.
+// Front-of-house "what's come in lately" view -- the same shop sign-in as
+// billing and Customers, but scoped to this shop's own orders (unlike
+// Customers, which is deliberately shared across shops). Deletes are soft,
+// so the owner can still restore them from /admin.
 export default function OrdersLookupApp() {
   const { t } = useLanguage();
   const [location, setLocation] = useState(getStoredLocation);
@@ -44,7 +43,7 @@ export default function OrdersLookupApp() {
     >
       <PageHeader title={t('ordersNavLink')} description={location.name} />
       <div className="px-4 pt-6 pb-12 lg:px-8">
-        <OrdersList locationId={location.id} />
+        <OrdersList locationId={location.id} canDelete />
       </div>
     </AppShell>
   );

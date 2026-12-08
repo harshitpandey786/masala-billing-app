@@ -8,6 +8,7 @@ import ShopSidebarFooter from './components/shell/ShopSidebarFooter.jsx';
 import LocationLogin from './steps/LocationLogin.jsx';
 import { getStoredLocation, clearStoredLocation } from './locationSession.js';
 import { stashReorder } from './reorder.js';
+import { deleteCustomerBills } from './orderLogger.js';
 import { useLanguage } from './i18n.jsx';
 
 // Front-of-house customer lookup. It needs the same shop sign-in as billing
@@ -27,6 +28,10 @@ export default function CustomerLookupApp() {
     setSelectedPhone(null);
     setLocation(null);
   }
+
+  // Only this shop's bills -- the customer list is shared across shops, and
+  // one shop shouldn't wipe another's history.
+  const deleteForThisShop = (phone) => deleteCustomerBills(phone, { locationId: location.id });
 
   function handleReorder(customer, order) {
     stashReorder({ customer, order });
@@ -62,10 +67,16 @@ export default function CustomerLookupApp() {
               onBack={() => setSelectedPhone(null)}
               onReorder={handleReorder}
               location={location}
+              onDeleteCustomer={deleteForThisShop}
             />
           </div>
         ) : (
-          <CustomerList demoMode={false} showStats={false} onSelectCustomer={setSelectedPhone} />
+          <CustomerList
+            demoMode={false}
+            showStats={false}
+            onSelectCustomer={setSelectedPhone}
+            onDeleteCustomer={deleteForThisShop}
+          />
         )}
       </div>
     </AppShell>
