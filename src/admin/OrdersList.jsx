@@ -143,7 +143,7 @@ export default function OrdersList({
                     <Table.Cell className="max-md:hidden">{shopLabel(first.location_id)}</Table.Cell>
                   )}
                   <Table.Cell className="max-md:hidden">
-                    <Badge size="sm" color={isCustom ? 'brand' : 'gray'} type="modern">
+                    <Badge size="sm" color={isCustom ? 'brand' : 'gray'} type="color">
                       {isCustom ? t('orderTypeCustom') : t('orderTypeReadyMade')}
                     </Badge>
                   </Table.Cell>
