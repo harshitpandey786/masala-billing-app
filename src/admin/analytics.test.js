@@ -70,17 +70,38 @@ test('best-selling masala type is ranked by revenue, with qty and share', () => 
   assert.equal(result.topItems[1].sharePct, 25);
 });
 
-test('channel breakdown splits offline by store and groups online separately', () => {
+test('masala types leave out ready-made lines and share only custom revenue', () => {
   const rows = [
-    bill({ billing_mode: 'online', store: null, total: 1000 }),
-    bill({ billing_mode: 'offline', store: 'lalbaug', total: 2000, phone: '9333333333' }),
-    bill({ billing_mode: 'offline', store: 'sewri', total: 500, phone: '9444444444' }),
+    bill({ masala_type: 'malvani', total: 3000 }),
+    bill({ masala_type: 'ghati', total: 1000, phone: '9222222222' }),
+    bill({ kind: 'product', masala_type: null, quantity_kg: null, total: 500, phone: '9333333333' }),
   ];
   const result = computeAnalytics(rows);
-  const byKey = Object.fromEntries(result.channelBreakdown.map((c) => [c.key, c]));
-  assert.equal(byKey.online.revenue, 1000);
-  assert.equal(byKey.lalbaug.revenue, 2000);
-  assert.equal(byKey.sewri.revenue, 500);
+  assert.deepEqual(
+    result.topItems.map((i) => [i.type, i.sharePct]),
+    [
+      ['malvani', 75],
+      ['ghati', 25],
+    ]
+  );
+});
+
+test('shop breakdown groups revenue by location, biggest first', () => {
+  const rows = [
+    bill({ location_id: 'shop-a', total: 1000 }),
+    bill({ location_id: 'shop-b', total: 2000, phone: '9333333333' }),
+    bill({ location_id: 'shop-b', total: 500, phone: '9444444444' }),
+    bill({ location_id: null, total: 300, phone: '9555555555' }),
+  ];
+  const result = computeAnalytics(rows);
+  assert.deepEqual(
+    result.shopBreakdown.map((s) => [s.locationId, s.revenue, s.bills]),
+    [
+      ['shop-b', 2500, 2],
+      ['shop-a', 1000, 1],
+      ['unknown', 300, 1],
+    ]
+  );
 });
 
 test('repeat customer rate counts phones with more than one bill', () => {

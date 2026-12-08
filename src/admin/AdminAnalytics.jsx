@@ -16,7 +16,7 @@ import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
 import { supabase } from '../supabaseClient.js';
-import { useLanguage, masalaTypeLabel, storeLabel } from '../i18n.jsx';
+import { useLanguage, masalaTypeLabel } from '../i18n.jsx';
 import { DEMO_ROWS } from './demoData.js';
 import { computeAnalytics } from './analytics.js';
 import { avatarColorFor } from '../utils/avatarColor.js';
@@ -27,14 +27,6 @@ import { masalaTypeColorFor } from '../utils/masalaTypeColor.js';
 // "revenue growth" should describe the whole business for that period, not
 // just whichever customer the owner happens to be looking up right now.
 const ANALYTICS_LIMIT = 2000;
-
-function channelLabel(t, key) {
-  if (key === 'online') return t('online');
-  if (key === 'lalbaug' || key === 'sewri') return storeLabel(t, key);
-  // Any other store name (a shop set up after the original two) is shown
-  // as-is rather than collapsing to a generic "Offline" bucket.
-  return key || t('offline');
-}
 
 const initials = (name) =>
   (name || '?')
@@ -66,16 +58,18 @@ function Panel({ title, children, className = '' }) {
 // `tile` is an optional colored square (masala types); `barClass` colors the
 // share bar so each masala keeps the same color it has at the counter.
 // `onClick`, when a row has one, makes that row a drill-down (e.g. the
-// Shop Performance panel opening that shop's own dashboard).
-function ShareList({ rows }) {
+// Shop Performance panel opening that shop's own dashboard). `columns` lays a
+// long list out two-up on wide screens so it doesn't tower over the page.
+function ShareList({ rows, columns = false }) {
   return (
-    <ul className="flex flex-col px-5 pb-4 lg:px-6">
+    <ul className={cx('px-5 pb-4 lg:px-6', columns ? 'grid grid-cols-1 lg:grid-cols-2 lg:gap-x-10' : 'flex flex-col')}>
       {rows.map((row) => (
         <li
           key={row.key}
           onClick={row.onClick}
           className={cx(
             'flex items-center gap-3.5 border-t border-secondary py-4 first:border-t-0',
+            columns && 'lg:[&:nth-child(2)]:border-t-0',
             row.onClick && 'cursor-pointer rounded-lg px-2 transition duration-100 ease-linear hover:bg-secondary'
           )}
         >
@@ -110,9 +104,9 @@ function ShareList({ rows }) {
   );
 }
 
-function StatTile({ label, value, sub, icon: Icon }) {
+function StatTile({ label, value, sub, icon: Icon, className }) {
   return (
-    <div className="flex flex-col justify-between gap-4 rounded-2xl bg-primary p-5 shadow-xs ring-1 ring-secondary ring-inset">
+    <div className={cx('flex flex-col justify-between gap-4 rounded-2xl bg-primary p-5 shadow-xs ring-1 ring-secondary ring-inset', className)}>
       <span className="flex size-11 items-center justify-center rounded-xl bg-brand-primary text-fg-brand-primary">
         <Icon className="size-5" />
       </span>
@@ -249,7 +243,12 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
 
         <StatTile label={t('avgOrderValue')} value={inr(analytics.avgOrderValue)} icon={Receipt} />
         <StatTile label={t('uniqueCustomers')} value={analytics.uniqueCustomers.toLocaleString('en-IN')} icon={Users01} />
-        <StatTile label={t('repeatCustomerRate')} value={`${analytics.repeatRatePct.toFixed(0)}%`} icon={Repeat04} />
+        <StatTile
+          label={t('repeatCustomerRate')}
+          value={`${analytics.repeatRatePct.toFixed(0)}%`}
+          icon={Repeat04}
+          className="col-span-2"
+        />
       </div>
 
       {analytics.monthlyTrend.length > 1 && (
@@ -299,8 +298,8 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
-        <Panel title={t('topItemsTitle')} className="xl:col-span-2">
+      <div className={cx('grid grid-cols-1 gap-6 lg:grid-cols-2', shopFilterId ? 'xl:grid-cols-2' : 'xl:grid-cols-3')}>
+        <Panel title={t('topItemsTitle')}>
           <ShareList
             rows={analytics.topItems.map((item) => ({
               key: item.type,
@@ -313,85 +312,71 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
             }))}
           />
         </Panel>
-        <div className="flex flex-col gap-6">
-          <Panel title={t('channelBreakdownTitle')}>
-            <ShareList
-              rows={analytics.channelBreakdown.map((c) => ({
-                key: c.key,
-                label: channelLabel(t, c.key),
-                value: inr(c.revenue),
-                sharePct: c.sharePct,
-                meta: `${c.bills} ${billsWord}`,
-              }))}
-            />
-          </Panel>
-          {!shopFilterId && (
-            <Panel title={t('shopPerformanceTitle')}>
-              <ShareList
-                rows={analytics.shopBreakdown.map((s) => ({
-                  key: s.locationId,
-                  label: shopLabel(s.locationId),
-                  value: inr(s.revenue),
-                  sharePct: s.sharePct,
-                  meta: `${s.bills} ${billsWord}`,
-                  onClick: onSelectShop && s.locationId !== 'unknown' ? () => onSelectShop(s.locationId) : undefined,
-                }))}
-              />
-            </Panel>
-          )}
-          <Panel title={t('orderTypeSplitTitle')}>
-            <ShareList
-              rows={analytics.orderTypeBreakdown.map((o) => ({
-                key: o.key,
-                label: o.key === 'readymade' ? t('orderTypeReadyMade') : t('orderTypeCustom'),
-                value: inr(o.revenue),
-                sharePct: o.sharePct,
-                meta: `${o.bills} ${billsWord}`,
-              }))}
-            />
-          </Panel>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
-        <Panel title={t('topBuyerAreasTitle')} className="xl:col-span-2">
-          {analytics.areaBreakdown.length === 0 ? (
-            <p className="px-5 pb-4 text-sm text-tertiary lg:px-6">{t('noAnalyticsData')}</p>
-          ) : (
-            <ShareList
-              rows={analytics.areaBreakdown.map((a) => ({
-                key: a.area,
-                label: a.area === 'unknown' ? t('unknownAreaLabel') : a.area,
-                value: inr(a.revenue),
-                sharePct: a.sharePct,
-                meta: `${a.bills} ${billsWord}`,
-                tile: { bg: 'bg-utility-brand-100', text: 'text-utility-brand-700' },
-              }))}
-            />
-          )}
+        <Panel title={t('orderTypeSplitTitle')}>
+          <ShareList
+            rows={analytics.orderTypeBreakdown.map((o) => ({
+              key: o.key,
+              label: o.key === 'readymade' ? t('orderTypeReadyMade') : t('orderTypeCustom'),
+              value: inr(o.revenue),
+              sharePct: o.sharePct,
+              meta: `${o.bills} ${billsWord}`,
+            }))}
+          />
         </Panel>
-
-        {analytics.weeklyBreakdown.length > 0 && (
-          <div className="flex flex-col gap-5 rounded-2xl bg-primary p-5 shadow-xs ring-1 ring-secondary ring-inset lg:p-6">
-            <p className="text-xl font-bold text-primary">{t('weeklySplitTitle')}</p>
-            <div className="h-56">
-              <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} className="h-full">
-                <BarChart
-                  data={analytics.weeklyBreakdown}
-                  className="text-tertiary [&_.recharts-text]:text-xs"
-                  margin={{ top: 8, left: -4, right: 8 }}
-                >
-                  <CartesianGrid vertical={false} stroke="currentColor" className="text-utility-neutral-100" />
-                  <XAxis dataKey="label" fill="currentColor" axisLine={false} tickLine={false} />
-                  <YAxis fill="currentColor" axisLine={false} tickLine={false} tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`} />
-                  <Tooltip content={<ChartTooltipContent />} formatter={(v) => inr(Number(v))} cursor={{ className: 'fill-utility-brand-100' }} />
-                  <Bar dataKey="revenue" name={t('totalRevenue')} className="fill-utility-brand-600" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+        {!shopFilterId && (
+          <Panel title={t('shopPerformanceTitle')} className="lg:col-span-2 xl:col-span-1">
+            <ShareList
+              rows={analytics.shopBreakdown.map((s) => ({
+                key: s.locationId,
+                label: shopLabel(s.locationId),
+                value: inr(s.revenue),
+                sharePct: s.sharePct,
+                meta: `${s.bills} ${billsWord}`,
+                onClick: onSelectShop && s.locationId !== 'unknown' ? () => onSelectShop(s.locationId) : undefined,
+              }))}
+            />
+          </Panel>
         )}
       </div>
+
+      {analytics.weeklyBreakdown.length > 0 && (
+        <div className="flex flex-col gap-5 rounded-2xl bg-primary p-5 shadow-xs ring-1 ring-secondary ring-inset lg:p-6">
+          <p className="text-xl font-bold text-primary">{t('weeklySplitTitle')}</p>
+          <div className="h-64">
+            <ResponsiveContainer initialDimension={{ width: 1, height: 1 }} className="h-full">
+              <BarChart
+                data={analytics.weeklyBreakdown}
+                className="text-tertiary [&_.recharts-text]:text-xs"
+                margin={{ top: 8, left: -4, right: 8 }}
+              >
+                <CartesianGrid vertical={false} stroke="currentColor" className="text-utility-neutral-100" />
+                <XAxis dataKey="label" fill="currentColor" axisLine={false} tickLine={false} />
+                <YAxis fill="currentColor" axisLine={false} tickLine={false} tickFormatter={(v) => `₹${Math.round(Number(v) / 1000)}k`} />
+                <Tooltip content={<ChartTooltipContent />} formatter={(v) => inr(Number(v))} cursor={{ className: 'fill-utility-brand-100' }} />
+                <Bar dataKey="revenue" name={t('totalRevenue')} className="fill-utility-brand-600" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+
+      <Panel title={t('topBuyerAreasTitle')}>
+        {analytics.areaBreakdown.length === 0 ? (
+          <p className="px-5 pb-4 text-sm text-tertiary lg:px-6">{t('noAnalyticsData')}</p>
+        ) : (
+          <ShareList
+            columns
+            rows={analytics.areaBreakdown.map((a) => ({
+              key: a.area,
+              label: a.area === 'unknown' ? t('unknownAreaLabel') : a.area,
+              value: inr(a.revenue),
+              sharePct: a.sharePct,
+              meta: `${a.bills} ${billsWord}`,
+              tile: { bg: 'bg-utility-brand-100', text: 'text-utility-brand-700' },
+            }))}
+          />
+        )}
+      </Panel>
 
       <TableCard.Root className="rounded-2xl">
         <TableCard.Header title={t('topCustomersTitle')} className="[&_h2]:text-xl [&_h2]:font-bold" />
