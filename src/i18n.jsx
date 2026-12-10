@@ -221,7 +221,7 @@ const STRINGS = {
     shopAdminPasswordNotSet: 'No admin password has been set for this shop yet — ask the owner to set one in /admin.',
     shopAdminNeedsLoginHint: 'Log in to this shop’s billing first, then come back here.',
     shopProductPricingTitle: 'This Shop’s Product Prices',
-    noProductsYetHint: 'No products yet — ask the owner to add some in /admin.',
+    noProductsYetHint: 'No ready-made products yet — add one below.',
 
     editingShopLabel: 'Editing shop',
     shopPerformanceTitle: 'Shop-wise Performance',
@@ -601,7 +601,7 @@ const STRINGS = {
     shopAdminPasswordNotSet: 'या दुकानासाठी अजून अॅडमिन पासवर्ड सेट केलेला नाही — मालकाला /admin मध्ये सेट करायला सांगा.',
     shopAdminNeedsLoginHint: 'आधी या दुकानाच्या बिलिंगमध्ये लॉगिन करा, मग इथे परत या.',
     shopProductPricingTitle: 'या दुकानाच्या पदार्थांच्या किंमती',
-    noProductsYetHint: 'अजून कोणतेही पदार्थ नाहीत — मालकाला /admin मध्ये जोडायला सांगा.',
+    noProductsYetHint: 'अजून कोणतेही रेडीमेड पदार्थ नाहीत — खाली एक जोडा.',
 
     editingShopLabel: 'संपादित करत असलेले दुकान',
     shopPerformanceTitle: 'दुकानानुसार कामगिरी',
