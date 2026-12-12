@@ -61,6 +61,10 @@ const emptyCustomer = (location) => ({
   // Part payment (docs/supabase-setup.md §17c): null means paid in full.
   // Set to an amount less than the total to leave the rest on khata.
   paidAmount: null,
+  // A manual delivery/courier charge, added to online orders only -- null
+  // (or 0) means there isn't one. Becomes its own line on the final bill,
+  // never folded into any item's own price.
+  shippingCharge: null,
   date: todayISO(),
 });
 
@@ -234,6 +238,26 @@ export default function App() {
         ? synthesizeProductBill(item)
         : { ...proformaBills[item.id], details: masalaDetails[item.id] ?? null }
     );
+    // A manual shipping charge (online orders, FinalBill.jsx) is its own
+    // bill row -- same one-row-per-bill schema as everything else -- so it
+    // gets its own line on the shared bill instead of being folded into
+    // another item's price, and flows into every total/ledger figure below
+    // that already sums `finalBills`/`bill.total`.
+    const shippingCharge = Number(customer.shippingCharge) || 0;
+    if (shippingCharge > 0) {
+      finalBills.push({
+        orderItemId: 'shipping',
+        kind: 'shipping',
+        type: null,
+        qtyLabel: null,
+        recipeKey: null,
+        lineItems: [],
+        ingredientsSubtotal: null,
+        makingCharge: null,
+        total: shippingCharge,
+        details: null,
+      });
+    }
     const logged = await logOrderToSupabase(customer, finalBills, location);
     const productLines = finalBills
       .filter((b) => b.kind === 'product')

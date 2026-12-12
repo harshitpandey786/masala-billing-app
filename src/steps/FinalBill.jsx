@@ -45,7 +45,14 @@ export default function FinalBill({
 }) {
   const { t, lang } = useLanguage();
   const typeLabel = (ty) => masalaTypeLabel(t, ty, pricingConfig?.masala_types, lang);
-  const total = orderItems.reduce((sum, item) => sum + itemAmount(item, proformaBills), 0);
+  const itemsTotal = orderItems.reduce((sum, item) => sum + itemAmount(item, proformaBills), 0);
+  // Shipping is a manual, online-only add-on (a courier/delivery charge the
+  // operator types in, not priced by any recipe or product) -- it becomes
+  // its own line on the final bill rather than being folded into any
+  // item's own price (see App.jsx's handleConfirmOrder).
+  const isOnlineOrder = customer.billingMode === 'online';
+  const shippingCharge = isOnlineOrder ? Number(customer.shippingCharge) || 0 : 0;
+  const total = itemsTotal + shippingCharge;
   const upiHandles = pricingConfig?.upi_handles || [];
   const needsUpiHandle = customer.paymentMethod === 'upi' && upiHandles.length > 0 && !customer.upiHandleId;
   const isPartPayment = customer.paidAmount != null;
@@ -69,6 +76,10 @@ export default function FinalBill({
 
   function setPaidAmount(value) {
     onCustomerChange({ ...customer, paidAmount: value === '' ? 0 : Number(value) });
+  }
+
+  function setShippingCharge(value) {
+    onCustomerChange({ ...customer, shippingCharge: value === '' ? null : Number(value) });
   }
 
   function addProduct(product) {
@@ -244,6 +255,21 @@ export default function FinalBill({
                 })}
               </div>
               <p className="text-xs text-tertiary">{t('upiHandleHint')}</p>
+            </div>
+          )}
+
+          {isOnlineOrder && (
+            <div className="flex flex-col gap-2 border-t border-secondary pt-4">
+              <Input
+                size="sm"
+                type="number"
+                label={t('shippingChargeLabel')}
+                placeholder="₹"
+                value={String(customer.shippingCharge ?? '')}
+                onChange={setShippingCharge}
+                className="w-36"
+              />
+              <p className="text-xs text-tertiary">{t('shippingChargeHint')}</p>
             </div>
           )}
 

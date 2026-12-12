@@ -82,8 +82,11 @@ export default function OrdersList({
 
   // Any custom-masala item in the order makes it "Custom" even if it's
   // mixed with ready-made products -- "Ready-made" only when every item in
-  // the order is a scanned product.
-  const orderType = (order) => (order.rows.some((r) => r.kind !== 'product' && !r.product_id) ? 'custom' : 'product');
+  // the order is a scanned product. A manual shipping charge row (see
+  // App.jsx's handleConfirmOrder) isn't either kind, so it's ignored here
+  // rather than forcing the order into "Custom" on its own.
+  const orderType = (order) =>
+    order.rows.some((r) => r.kind !== 'product' && r.kind !== 'shipping' && !r.product_id) ? 'custom' : 'product';
 
   async function handleDelete(order) {
     setWorkingKey(order.key);
