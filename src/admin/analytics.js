@@ -60,11 +60,13 @@ export function computeAnalytics(rows) {
   }
 
   // ---- best-selling masala types -- custom masala only; ready-made lines
-  // have no masala type and are covered by the order-type split below.
+  // have no masala type and are covered by the order-type split below. A
+  // manual shipping charge (its own bill row, see App.jsx's
+  // handleConfirmOrder) isn't a masala type either.
   const itemBuckets = new Map();
   let customRevenue = 0;
   for (const row of rows) {
-    if (row.kind === 'product') continue;
+    if (row.kind === 'product' || row.kind === 'shipping') continue;
     customRevenue += Number(row.total) || 0;
     const type = (row.masala_type || 'unknown').toLowerCase();
     const bucket = itemBuckets.get(type) || { type, revenue: 0, qtyKg: 0, bills: 0 };
@@ -106,9 +108,12 @@ export function computeAnalytics(rows) {
     .map((a) => ({ ...a, sharePct: totalRevenue ? (a.revenue / totalRevenue) * 100 : 0 }))
     .slice(0, 10);
 
-  // ---- order type: custom masala vs ready-made/loose products ----
+  // ---- order type: custom masala vs ready-made/loose products -- a
+  // shipping charge row isn't either, so it sits out of this split too
+  // (it still counts in every revenue figure above).
   const orderTypeBuckets = new Map();
   for (const row of rows) {
+    if (row.kind === 'shipping') continue;
     const key = row.kind === 'product' ? 'readymade' : 'custom';
     const bucket = orderTypeBuckets.get(key) || { key, revenue: 0, bills: 0 };
     bucket.revenue += Number(row.total) || 0;

@@ -383,6 +383,8 @@ const STRINGS = {
     partPaymentAmountHint: 'Enter an amount less than the total.',
     partPaymentNote: 'Part payment – Bill {billNo}',
     partPaymentNoteNoBillNo: 'Part payment',
+    shippingChargeLabel: 'Shipping Charge',
+    shippingChargeHint: 'Optional — added as its own line on this online order’s bill.',
   },
   mr: {
     appName: 'शिंदराज मसाले',
@@ -764,6 +766,8 @@ const STRINGS = {
     partPaymentAmountHint: 'एकूण रकमेपेक्षा कमी रक्कम टाका.',
     partPaymentNote: 'अंशतः पेमेंट – बिल {billNo}',
     partPaymentNoteNoBillNo: 'अंशतः पेमेंट',
+    shippingChargeLabel: 'शिपिंग शुल्क',
+    shippingChargeHint: 'ऐच्छिक — या ऑनलाइन ऑर्डरच्या बिलावर स्वतंत्र ओळ म्हणून जोडले जाईल.',
   },
 };
 

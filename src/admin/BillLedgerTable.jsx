@@ -67,14 +67,17 @@ export default function BillLedgerTable({ rows, onReorder }) {
 
                 {order.rows.map((row) => {
                   const product = isProductRow(row);
+                  const shipping = row.kind === 'shipping';
                   const line = row.line_items?.[0];
                   const isOpen = expandedId === row.id;
-                  const notes = product ? [] : detailsParts(row.details, t);
+                  const notes = product || shipping ? [] : detailsParts(row.details, t);
                   return (
                     <Fragment key={row.id}>
                       <tr className="hover:bg-secondary">
                         <td className={td}>
-                          {product ? (
+                          {shipping ? (
+                            <span className="font-medium text-primary">{t('shippingChargeLabel')}</span>
+                          ) : product ? (
                             <span className="font-medium text-primary">{line?.code || '—'}</span>
                           ) : (
                             <div className="flex flex-col gap-0.5">
@@ -94,11 +97,11 @@ export default function BillLedgerTable({ rows, onReorder }) {
                           )}
                         </td>
                         <td className={`${td} whitespace-nowrap`}>
-                          {product ? `${line?.qty ?? 1} ${unitAbbrev(line?.unit)}` : `${row.quantity_kg} kg`}
+                          {shipping ? '—' : product ? `${line?.qty ?? 1} ${unitAbbrev(line?.unit)}` : `${row.quantity_kg} kg`}
                         </td>
                         <td className={`${td} font-medium whitespace-nowrap text-primary tabular-nums`}>{inr(row.total)}</td>
                         <td className={`${td} text-right`}>
-                          {!product && (
+                          {!product && !shipping && (
                             <Button
                               size="sm"
                               color="link-gray"

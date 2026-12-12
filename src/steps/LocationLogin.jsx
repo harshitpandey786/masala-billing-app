@@ -45,12 +45,16 @@ export default function LocationLogin({ onLoggedIn }) {
           .eq('login_username', username.trim())
           .eq('login_password', password)
           .maybeSingle();
-      // `gstin` (§12c) / `upi_vpa` (§14) / `is_online` (§15) might not be
-      // added yet -- fall back column by column rather than blocking login
-      // over a bill feature that hasn't been set up yet.
-      let columns = ['id', 'name', 'gstin', 'upi_vpa', 'is_online'];
+      // `gstin` (§12c) / `upi_vpa` (§14) / `is_online` (§15) / `code` (§17b)
+      // might not be added yet -- fall back column by column rather than
+      // blocking login over a bill feature that hasn't been set up yet.
+      // `code` matters most: without it, logOrderToSupabase never requests
+      // a shop-wide order number, so every line item of a multi-item order
+      // falls back to showing its own separate legacy bill_no, looking like
+      // several bills were made instead of one.
+      let columns = ['id', 'name', 'gstin', 'upi_vpa', 'is_online', 'code'];
       let { data, error } = await query(columns);
-      for (const optional of ['gstin', 'upi_vpa', 'is_online']) {
+      for (const optional of ['gstin', 'upi_vpa', 'is_online', 'code']) {
         if (error && new RegExp(optional).test(error.message || '') && columns.includes(optional)) {
           columns = columns.filter((c) => c !== optional);
           ({ data, error } = await query(columns));

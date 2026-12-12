@@ -289,7 +289,16 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 </p>
               )}
 
-              {bills.map((bill, i) => (
+              {bills.map((bill, i) =>
+                bill.kind === 'shipping' ? (
+                  <div key={bill.orderItemId} className="bill-shipping-row">
+                    <span>
+                      {i + 1}. {t('shippingChargeLabel')}
+                      {bill.orderNo || bill.billNo ? ` · ${t('billNoLabel')} ${bill.orderNo || bill.billNo}` : ''}
+                    </span>
+                    <span>₹{bill.total}</span>
+                  </div>
+                ) : (
                 <div key={bill.orderItemId} className="bill-summary-block">
                   <h3>
                     {i + 1}.{' '}
@@ -338,7 +347,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                     </tbody>
                   </table>
                 </div>
-              ))}
+                )
+              )}
 
               {isMultiItem && (
                 <div className="grand-total">
