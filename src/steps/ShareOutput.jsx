@@ -260,7 +260,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   {gstin && (
                     <p className="bill-gstin-line">
                       {t('taxInvoiceLabel')} · {t('gstinLabel')}: {gstin}
-                      {invoiceNo ? ` · ${t('invoiceNoLabel')} ${invoiceNo}` : ''}
                     </p>
                   )}
                 </div>
@@ -274,6 +273,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   {customer.area} · {customer.date} ·{' '}
                   {customer.billingMode === 'online' ? t('online') : t('offline')}
                   {location?.name ? ` · ${location.name}` : ''}
+                  {invoiceNo ? ` · ${gstin ? t('invoiceNoLabel') : t('billNoLabel')} ${invoiceNo}` : ''}
                 </p>
                 <p>
                   {t('billMadeByLabel')}: {customer.pocName}
@@ -294,7 +294,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   <div key={bill.orderItemId} className="bill-shipping-row">
                     <span>
                       {i + 1}. {t('shippingChargeLabel')}
-                      {bill.orderNo || bill.billNo ? ` · ${t('billNoLabel')} ${bill.orderNo || bill.billNo}` : ''}
                     </span>
                     <span>₹{bill.total}</span>
                   </div>
@@ -305,7 +304,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                     {bill.kind === 'product'
                       ? `${bill.type} — ${bill.qtyLabel}`
                       : `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} ${bill.qtyLabel} kg`}
-                    {bill.orderNo || bill.billNo ? ` · ${t('billNoLabel')} ${bill.orderNo || bill.billNo}` : ''}
                   </h3>
                   {detailsParts(bill.details, t).length > 0 && (
                     <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
@@ -340,7 +338,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                           </tr>
                         </>
                       )}
-                      <tr className="total-row">
+                      <tr className={isMultiItem ? 'item-total-row' : 'total-row'}>
                         <td colSpan={2}>{t('total')}</td>
                         <td>₹{bill.total}</td>
                       </tr>

@@ -137,6 +137,15 @@
   font-weight: 600;
 }
 
+/* A multi-item order's per-item total is just a subtotal of the one combined
+   bill, not a bill of its own -- so it stays plain (like subtotal-row/
+   making-charge-row above) rather than taking the bold chili-dark banner
+   that's reserved for the single Grand Total below (see ShareOutput.jsx). */
+.printable-summary .item-total-row td {
+  font-weight: 700;
+  border-top: 1px solid var(--bill-line-strong);
+}
+
 .printable-summary .total-row td {
   font-weight: 700;
   color: #fff;
