@@ -385,6 +385,7 @@ const STRINGS = {
     partPaymentNoteNoBillNo: 'Part payment',
     shippingChargeLabel: 'Shipping Charge',
     shippingChargeHint: 'Optional — added as its own line on this online order’s bill.',
+    finalMakingCharge: 'Final Making Charge',
   },
   mr: {
     appName: 'शिंदराज मसाले',
@@ -768,6 +769,7 @@ const STRINGS = {
     partPaymentNoteNoBillNo: 'अंशतः पेमेंट',
     shippingChargeLabel: 'शिपिंग शुल्क',
     shippingChargeHint: 'ऐच्छिक — या ऑनलाइन ऑर्डरच्या बिलावर स्वतंत्र ओळ म्हणून जोडले जाईल.',
+    finalMakingCharge: 'एकूण मजुरी',
   },
 };
 

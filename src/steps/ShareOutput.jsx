@@ -45,6 +45,13 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const fileName = safeFileName(customer, 'png');
   const billIds = bills.map((b) => b.id).filter(Boolean);
 
+  // Multi-item orders get ONE combined items table (see render below) --
+  // one making-charge line for every custom masala in the order, not one
+  // per item, and the manual shipping charge (if any) pulled out of the
+  // items list since it isn't a priced recipe/product line.
+  const combinedMakingCharge = bills.reduce((sum, b) => sum + (b.kind === 'custom' ? b.makingCharge || 0 : 0), 0);
+  const shippingBill = bills.find((b) => b.kind === 'shipping');
+
   // A "Tax Invoice" with a GST breakup only makes sense once the shop has a
   // GSTIN on file (docs/supabase-setup.md §12c) -- otherwise this stays a
   // plain bill summary, same as before this feature existed.
@@ -289,25 +296,13 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 </p>
               )}
 
-              {bills.map((bill, i) =>
-                bill.kind === 'shipping' ? (
-                  <div key={bill.orderItemId} className="bill-shipping-row">
-                    <span>
-                      {i + 1}. {t('shippingChargeLabel')}
-                    </span>
-                    <span>₹{bill.total}</span>
-                  </div>
-                ) : (
-                <div key={bill.orderItemId} className="bill-summary-block">
-                  <h3>
-                    {i + 1}.{' '}
-                    {bill.kind === 'product'
-                      ? `${bill.type} — ${bill.qtyLabel}`
-                      : `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} ${bill.qtyLabel} kg`}
-                  </h3>
-                  {detailsParts(bill.details, t).length > 0 && (
-                    <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
-                  )}
+              {isMultiItem ? (
+                // A multi-item order is ONE bill -- one items table, one
+                // combined making charge, one total -- not a separate
+                // ingredient breakdown and total banner per item (that read
+                // as several stacked bills; see the per-item version below,
+                // still used for a single-item order).
+                <div className="bill-summary-block">
                   <table className="bill-table">
                     <thead>
                       <tr>
@@ -317,42 +312,92 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                       </tr>
                     </thead>
                     <tbody>
-                      {bill.lineItems.map((line) => (
-                        <tr key={line.code}>
-                          <td>{ingredientLabel(line.code, pricingConfig?.rate_card, lang)}</td>
-                          <td>
-                            {line.qty} {line.unit === 'piece' ? 'pcs' : line.unit === 'kg' ? 'kg' : 'g'}
-                          </td>
-                          <td>₹{line.amount}</td>
+                      {bills
+                        .filter((bill) => bill.kind !== 'shipping')
+                        .map((bill) => (
+                          <tr key={bill.orderItemId}>
+                            <td>
+                              {bill.kind === 'product'
+                                ? bill.type
+                                : masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)}
+                              {detailsParts(bill.details, t).length > 0 && (
+                                <div className="bill-item-details-inline">
+                                  {detailsParts(bill.details, t).join(' · ')}
+                                </div>
+                              )}
+                            </td>
+                            <td>{bill.kind === 'product' ? bill.qtyLabel : `${bill.qtyLabel} kg`}</td>
+                            <td>₹{bill.kind === 'product' ? bill.total : bill.ingredientsSubtotal}</td>
+                          </tr>
+                        ))}
+                      {combinedMakingCharge > 0 && (
+                        <tr className="making-charge-row">
+                          <td colSpan={2}>{t('finalMakingCharge')}</td>
+                          <td>₹{combinedMakingCharge}</td>
                         </tr>
-                      ))}
-                      {bill.kind !== 'product' && (
-                        <>
-                          <tr className="subtotal-row">
-                            <td colSpan={2}>{t('ingredientsSubtotal')}</td>
-                            <td>₹{bill.ingredientsSubtotal}</td>
-                          </tr>
-                          <tr className="making-charge-row">
-                            <td colSpan={2}>{t('makingCharge')}</td>
-                            <td>₹{bill.makingCharge}</td>
-                          </tr>
-                        </>
                       )}
-                      <tr className={isMultiItem ? 'item-total-row' : 'total-row'}>
+                      {shippingBill && (
+                        <tr className="making-charge-row">
+                          <td colSpan={2}>{t('shippingChargeLabel')}</td>
+                          <td>₹{shippingBill.total}</td>
+                        </tr>
+                      )}
+                      <tr className="total-row">
                         <td colSpan={2}>{t('total')}</td>
-                        <td>₹{bill.total}</td>
+                        <td>₹{grandTotal}</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
-                )
-              )}
-
-              {isMultiItem && (
-                <div className="grand-total">
-                  <span>{t('grandTotal')}</span>
-                  <span>₹{grandTotal}</span>
-                </div>
+              ) : (
+                bills.map((bill) => (
+                  <div key={bill.orderItemId} className="bill-summary-block">
+                    <h3>
+                      {bill.kind === 'product'
+                        ? `${bill.type} — ${bill.qtyLabel}`
+                        : `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} ${bill.qtyLabel} kg`}
+                    </h3>
+                    {detailsParts(bill.details, t).length > 0 && (
+                      <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
+                    )}
+                    <table className="bill-table">
+                      <thead>
+                        <tr>
+                          <th>{t('particulars')}</th>
+                          <th>{t('quantity')}</th>
+                          <th>{t('amount')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {bill.lineItems.map((line) => (
+                          <tr key={line.code}>
+                            <td>{ingredientLabel(line.code, pricingConfig?.rate_card, lang)}</td>
+                            <td>
+                              {line.qty} {line.unit === 'piece' ? 'pcs' : line.unit === 'kg' ? 'kg' : 'g'}
+                            </td>
+                            <td>₹{line.amount}</td>
+                          </tr>
+                        ))}
+                        {bill.kind !== 'product' && (
+                          <>
+                            <tr className="subtotal-row">
+                              <td colSpan={2}>{t('ingredientsSubtotal')}</td>
+                              <td>₹{bill.ingredientsSubtotal}</td>
+                            </tr>
+                            <tr className="making-charge-row">
+                              <td colSpan={2}>{t('makingCharge')}</td>
+                              <td>₹{bill.makingCharge}</td>
+                            </tr>
+                          </>
+                        )}
+                        <tr className="total-row">
+                          <td colSpan={2}>{t('total')}</td>
+                          <td>₹{bill.total}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                ))
               )}
 
               {isPartPayment && (
