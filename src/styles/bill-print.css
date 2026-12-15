@@ -84,6 +84,13 @@
   color: var(--bill-ink-soft);
 }
 
+.printable-summary .bill-item-details-inline {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--bill-ink-soft);
+}
+
 .printable-summary .bill-notes-recap {
   margin: 0 0 16px;
   padding: 10px 13px;
@@ -94,15 +101,6 @@
 
 .printable-summary .bill-summary-block {
   margin-bottom: 24px;
-}
-
-.printable-summary .bill-shipping-row {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 24px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--bill-ink);
 }
 
 .printable-summary .bill-table {
@@ -152,18 +150,6 @@
 
 .printable-summary .total-row td:last-child {
   border-bottom-right-radius: 10px;
-}
-
-.printable-summary .grand-total {
-  display: flex;
-  justify-content: space-between;
-  font-size: 20px;
-  font-weight: 700;
-  color: #fff;
-  background: var(--bill-chili-dark);
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin-top: 20px;
 }
 
 .printable-summary .bill-gstin-line {
