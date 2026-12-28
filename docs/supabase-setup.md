@@ -836,3 +836,34 @@ alter table public.bills add column if not exists paid_amount numeric;
 No new policy/grant needed -- §2 already lets `anon` insert this column on
 `bills`. Until this is run, bills still save normally; only the paid
 amount is left off (same fallback behavior as §11/§13).
+
+## 18. Bill image links in the WhatsApp message
+
+A WhatsApp chat link can't carry an image, so the bill image is stored here
+and the message carries a link to it. Run this once in the SQL Editor:
+
+```sql
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('bill-images', 'bill-images', true, 5242880, array['image/png'])
+on conflict (id) do nothing;
+
+create policy "Allow anonymous bill image uploads"
+  on storage.objects for insert to anon
+  with check (bucket_id = 'bill-images');
+```
+
+Until this is run, bills still share normally, just without the link.
+
+**Do not add a `select` policy for this bucket.** Files in a public bucket open
+by their link without one; adding it would let anyone list every bill.
+
+**Good to know:**
+- Anyone who has a bill's link can open it, including someone it was forwarded
+  to. The names are random, so links can't be guessed.
+- As with the other tables, anyone who extracts the anon key can upload PNG
+  files here. They can't list, replace or delete what's there.
+- An image is saved each time a bill reaches the share screen or its note
+  changes. Deleting an order in the app doesn't delete its image; do that in
+  the dashboard under **Storage** → **bill-images**.
+- `vercel.json` forwards `/b/<file>` on the shop site to this bucket. Update the
+  address there if the Supabase project ever changes.

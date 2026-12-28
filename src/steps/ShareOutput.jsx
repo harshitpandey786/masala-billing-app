@@ -10,6 +10,7 @@ import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
+import { uploadBillImage } from '../billImageStore.js';
 import { buildBillMessage, whatsAppChatUrl } from '../whatsappMessage.js';
 import pricingConfig from '../../data/pricing-config.json' with { type: 'json' };
 
@@ -24,9 +25,12 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const { t, lang } = useLanguage();
   const printRef = useRef(null);
   const imageUrlRef = useRef(null);
+  const latestRunRef = useRef(0);
   const [status, setStatus] = useState('generating'); // generating | ready | error
   const [imageUrl, setImageUrl] = useState(null);
   const [imageBlob, setImageBlob] = useState(null);
+  const [billLink, setBillLink] = useState(null); // null when the image isn't online
+  const [linkPending, setLinkPending] = useState(true); // image still uploading
   const [pdfStatus, setPdfStatus] = useState('idle'); // idle | generating | error
   const [notes, setNotes] = useState('');
   const [upiQrUrl, setUpiQrUrl] = useState(null);
@@ -99,7 +103,12 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   }
 
   async function generateImage() {
+    // Only the newest run may set state: an older upload finishing late would
+    // otherwise put a link to an out-of-date bill in the message.
+    const run = ++latestRunRef.current;
     setStatus('generating');
+    setBillLink(null);
+    setLinkPending(true);
     try {
       const canvas = await html2canvas(printRef.current, {
         backgroundColor: '#f0e4c8',
@@ -107,6 +116,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       });
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('canvas produced no blob');
+      if (run !== latestRunRef.current) return;
       setShareResult(null); // an earlier copy no longer matches this image
       if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
       const url = URL.createObjectURL(blob);
@@ -114,7 +124,14 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       setImageUrl(url);
       setImageBlob(blob);
       setStatus('ready');
+      // Share waits for this (printing doesn't), so the message only ever
+      // carries a link that already works.
+      const link = await uploadBillImage(blob);
+      if (run !== latestRunRef.current) return;
+      setBillLink(link);
+      setLinkPending(false);
     } catch (err) {
+      if (run !== latestRunRef.current) return;
       console.error('Bill image generation failed', err);
       setStatus('error');
     }
@@ -127,6 +144,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   useEffect(() => {
     generateImage();
     return () => {
+      latestRunRef.current += 1;
       if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -143,6 +161,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       touchedNotesRef.current = true;
       return;
     }
+    // The current image and link no longer match the note being typed.
+    latestRunRef.current += 1;
+    setStatus('generating');
     const id = setTimeout(() => {
       generateImage();
       updateBillNotes(billIds, notes);
@@ -234,6 +255,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
         : []),
     ],
     notes: notes && `${t('billNotesLabel')}: ${notes}`,
+    imageLink: billLink && { label: t('viewBillLink'), url: billLink },
   });
   const chatUrl = whatsAppChatUrl(customer.phone, billMessage);
 
@@ -245,18 +267,20 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     !!imageFile && window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [imageFile] });
 
   // Opens the customer's own chat with the bill written out in the message.
-  // No website can attach a file to a chat link, so the image is copied as an
-  // optional extra to paste in.
+  // No website can attach a file to a chat link, so the message links to the
+  // image. Without a link, the image is copied so it can be pasted in instead.
   async function handleShare() {
     if (!imageBlob) return;
-    let result = 'copied';
-    try {
-      // Must finish before the new tab opens: the browser refuses clipboard
-      // writes from a page that has lost focus.
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
-    } catch (err) {
-      console.warn('Could not copy the bill image', err);
-      result = 'textOnly';
+    let result = 'textOnly';
+    if (!billLink) {
+      try {
+        // Must finish before the new tab opens: the browser refuses clipboard
+        // writes from a page that has lost focus.
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
+        result = 'copied';
+      } catch (err) {
+        console.warn('Could not copy the bill image', err);
+      }
     }
     setShareResult(result);
     // If the browser blocks this tab, the link shown under the button still works.
@@ -516,8 +540,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
               size="lg"
               iconLeading={MessageChatCircle}
               onClick={handleShare}
-              isDisabled={status !== 'ready'}
-              isLoading={status === 'generating'}
+              isDisabled={status !== 'ready' || linkPending}
+              isLoading={status === 'generating' || (status === 'ready' && linkPending)}
               className="w-full"
             >
               {t('shareToWhatsapp')}
