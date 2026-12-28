@@ -266,21 +266,19 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const canShareImage =
     !!imageFile && window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [imageFile] });
 
-  // Opens the customer's own chat with the bill written out in the message.
-  // No website can attach a file to a chat link, so the message links to the
-  // image. Without a link, the image is copied so it can be pasted in instead.
+  // Copies the bill image, then opens the customer's own chat to paste it into:
+  // no website can attach a file to a chat link. The message still has the
+  // written bill and image link, in case the paste is missed or the copy fails.
   async function handleShare() {
     if (!imageBlob) return;
     let result = 'textOnly';
-    if (!billLink) {
-      try {
-        // Must finish before the new tab opens: the browser refuses clipboard
-        // writes from a page that has lost focus.
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
-        result = 'copied';
-      } catch (err) {
-        console.warn('Could not copy the bill image', err);
-      }
+    try {
+      // Must finish before the new tab opens: the browser refuses clipboard
+      // writes from a page that has lost focus.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
+      result = 'copied';
+    } catch (err) {
+      console.warn('Could not copy the bill image', err);
     }
     setShareResult(result);
     // If the browser blocks this tab, the link shown under the button still works.
@@ -551,14 +549,15 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 {t('shareImage')}
               </Button>
             )}
-            {shareResult && (
-              <p role="status" className="text-sm text-secondary">
-                {t(shareResult === 'copied' ? 'billCopiedHint' : 'billTextOnlyHint')}{' '}
+            {/* Shown before the click too: WhatsApp covers this page right after it. */}
+            <p role="status" className="text-sm text-secondary">
+              {t({ copied: 'billCopiedHint', textOnly: 'billTextOnlyHint' }[shareResult] || 'billPasteHint')}{' '}
+              {shareResult && (
                 <a href={chatUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
                   {t('openWhatsapp')}
                 </a>
-              </p>
-            )}
+              )}
+            </p>
             <div className="grid grid-cols-2 gap-2">
               <Button color="secondary" size="md" iconLeading={Image01} onClick={handleDownload} isDisabled={status !== 'ready'}>
                 {t('downloadImage')}
