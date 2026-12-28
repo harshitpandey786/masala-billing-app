@@ -53,7 +53,7 @@ Supabase (hosted Postgres + public API)
 Owner's browser, searching past orders
 ```
 
-The share step (WhatsApp/PDF) never leaves the browser: `html2canvas` turns the on-screen bill into an image, and either WhatsApp's web link or the device's native share sheet takes it from there.
+For the share step, `html2canvas` turns the on-screen bill into an image in the browser. The image is uploaded to Supabase Storage so the WhatsApp message can link to it; printing, PDF and the native share sheet work without uploading.
 
 ## 6. Database
 One Supabase project, one real table:
@@ -84,7 +84,7 @@ Edit code locally, commit, and `git push` to `main`. Based on the commit history
 
 ## 10. Hard problems solved
 - **Pricing correctness:** gram-to-kg rate conversion, whole-rupee rounding, per-piece pricing for one ingredient (Jaiphal/nutmeg), fixed vs. weight-based making charges, and inserting operator-added chili rows at a fixed position in the bill (matching the physical prep order) rather than at the end. All of this is covered by 12 passing automated tests.
-- **Sharing a specific bill to a specific customer without a backend:** WhatsApp's web link can either open a named contact's chat or attach a file, never both. The app opens the customer's own chat with the bill written out in the message, and copies the image so it can be pasted in as well. Phones and tablets also get a share-sheet button that attaches the image but needs the contact picked by hand.
+- **Sharing a specific bill to a specific customer without a backend:** WhatsApp's web link can either open a named contact's chat or attach a file, never both. The app opens the customer's own chat with the bill written out in the message and a link to the bill image, stored under an unguessable name in Supabase Storage. If the image can't be uploaded, it is copied for pasting instead. Phones and tablets also get a share-sheet button that attaches the image but needs the contact picked by hand.
 - **Keeping "Share" a single click:** generating the bill image takes over 500ms, and browsers revoke the permission needed for the native share sheet if there is any delay after the click. The app pre-generates the image as soon as the summary screen loads, so the click itself stays instant.
 - **Database schema redesign for the owner's actual workflow:** the bills table was changed from a "correct" relational design (one row per ingredient) to one row per bill with ingredients nested as JSON, trading SQL purity for a table the shop owner can browse and export directly.
 - **An explicit, documented security tradeoff:** rather than silently shipping a weak admin gate, the setup docs call out that the admin password only protects the UI, not the underlying data, and spell out the real fix if that ever becomes necessary.

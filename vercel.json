@@ -1,5 +1,9 @@
 {
   "rewrites": [
+    {
+      "source": "/b/:file",
+      "destination": "https://leiopjsdoettkltxprax.supabase.co/storage/v1/object/public/bill-images/:file"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

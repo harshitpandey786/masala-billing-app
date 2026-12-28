@@ -24,6 +24,11 @@ test('the message carries every item and the total', () => {
   );
 });
 
+test('the image link comes last, on a line of its own', () => {
+  const message = buildBillMessage({ ...bill, imageLink: { label: 'View bill', url: 'https://example.com/b/1.png' } });
+  assert.ok(message.endsWith('*Total: ₹500*\n\nView bill:\nhttps://example.com/b/1.png'));
+});
+
 test('a very long order drops the item list but keeps the total', () => {
   const rows = Array.from({ length: 80 }, () => ({ label: 'गरम मसाला', amount: 500 }));
   const message = buildBillMessage({ ...bill, rows });
