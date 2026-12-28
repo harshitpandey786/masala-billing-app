@@ -10,6 +10,7 @@ import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
+import { buildBillMessage, whatsAppChatUrl } from '../whatsappMessage.js';
 import pricingConfig from '../../data/pricing-config.json' with { type: 'json' };
 
 const businessInfo = pricingConfig.business_info || {};
@@ -17,14 +18,6 @@ const businessInfo = pricingConfig.business_info || {};
 function safeFileName(customer, ext) {
   const base = `${customer.name || 'bill'}-${customer.date}`.trim().replace(/\s+/g, '_');
   return `${base}.${ext}`;
-}
-
-// wa.me needs a full international number with no symbols. Indian mobile numbers are
-// entered as 10 digits without a country code, so assume +91 when that's what we see.
-function formatPhoneForWhatsApp(phone) {
-  const digits = (phone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  return digits.length === 10 ? `91${digits}` : digits;
 }
 
 export default function ShareOutput({ customer, bills, onStartOver, pricingConfig, location }) {
@@ -39,7 +32,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const [upiQrUrl, setUpiQrUrl] = useState(null);
   const [paid, setPaid] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
-  const [shareResult, setShareResult] = useState(null); // null | copied | downloaded
+  const [shareResult, setShareResult] = useState(null); // null | copied | textOnly
 
   const grandTotal = bills.reduce((sum, b) => sum + b.total, 0);
   const isMultiItem = bills.length > 1;
@@ -211,21 +204,50 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     doc.body.appendChild(img);
   }
 
-  const shareText = `Shindraj Masale bill for ${customer.name} (${customer.date}) — Total ₹${grandTotal}`;
-  const targetPhone = customer.billingMode === 'online' ? formatPhoneForWhatsApp(customer.phone) : '';
-  const chatUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(shareText)}`;
+  // Same rows as the combined bill table below: items, making charge, shipping.
+  const billMessage = buildBillMessage({
+    heading: t('appName'),
+    customerLine: [customer.name, customer.date, invoiceNo && `${t('billNoLabel')} ${invoiceNo}`]
+      .filter(Boolean)
+      .join(' · '),
+    rows: [
+      ...bills
+        .filter((bill) => bill.kind !== 'shipping')
+        .map((bill) =>
+          bill.kind === 'product'
+            ? { label: `${bill.type} (${bill.qtyLabel})`, amount: bill.total }
+            : {
+                label: `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} (${bill.qtyLabel} kg)`,
+                amount: bill.ingredientsSubtotal,
+              }
+        ),
+      ...(combinedMakingCharge > 0 ? [{ label: t('finalMakingCharge'), amount: combinedMakingCharge }] : []),
+      ...(shippingBill ? [{ label: t('shippingChargeLabel'), amount: shippingBill.total }] : []),
+    ],
+    totals: [
+      { label: t('total'), amount: grandTotal },
+      ...(isPartPayment
+        ? [
+            { label: t('partPaymentPaidLabel'), amount: customer.paidAmount },
+            { label: t('partPaymentDueLabel'), amount: dueAmount },
+          ]
+        : []),
+    ],
+    notes: notes && `${t('billNotesLabel')}: ${notes}`,
+  });
+  const chatUrl = whatsAppChatUrl(customer.phone, billMessage);
 
-  // Phones and tablets: the native share sheet hands WhatsApp the image itself.
-  // Desktop browsers may support file sharing too, but their share sheets often
-  // don't list WhatsApp, so computers use copy-and-paste instead.
+  // The share sheet attaches the image itself but can't be aimed at a number --
+  // staff have to pick the contact -- so it's the second option, on phones and
+  // tablets only (computers' share sheets often don't list WhatsApp).
   const imageFile = imageBlob ? new File([imageBlob], fileName, { type: 'image/png' }) : null;
   const canShareImage =
     !!imageFile && window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [imageFile] });
 
-  // A WhatsApp link can open a chat but can't carry a file, so put the bill on
-  // the clipboard, ready to paste there. Downloading is only the last resort,
-  // for browsers that won't copy images.
-  async function openChatWithBill() {
+  // Opens the customer's own chat with the bill written out in the message.
+  // No website can attach a file to a chat link, so the image is copied as an
+  // optional extra to paste in.
+  async function handleShare() {
     if (!imageBlob) return;
     let result = 'copied';
     try {
@@ -233,9 +255,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       // writes from a page that has lost focus.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
     } catch (err) {
-      console.warn('Could not copy the bill image, downloading it instead', err);
-      downloadBlob(imageBlob, fileName);
-      result = 'downloaded';
+      console.warn('Could not copy the bill image', err);
+      result = 'textOnly';
     }
     setShareResult(result);
     // If the browser blocks this tab, the link shown under the button still works.
@@ -243,18 +264,12 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     if (chat) chat.opener = null;
   }
 
-  async function handleShare() {
-    if (!canShareImage) {
-      await openChatWithBill();
-      return;
-    }
-    setShareResult(null);
+  async function handleShareImage() {
     try {
-      await navigator.share({ files: [imageFile], title: 'Shindraj Masale Bill', text: shareText });
+      // Image only: some phones drop the picture when text is sent along with it.
+      await navigator.share({ files: [imageFile] });
     } catch (err) {
-      if (err.name === 'AbortError') return; // staff closed the share sheet
-      console.error('Share failed', err);
-      await openChatWithBill();
+      if (err.name !== 'AbortError') console.error('Share failed', err);
     }
   }
 
@@ -507,16 +522,14 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
             >
               {t('shareToWhatsapp')}
             </Button>
-            {/* The share sheet can't jump to a number that isn't a saved contact or
-                recent chat, so online orders keep a way to open that chat. */}
-            {canShareImage && targetPhone && (
-              <Button color="secondary" size="md" onClick={openChatWithBill} isDisabled={status !== 'ready'} className="w-full">
-                {t('openCustomerChat')}
+            {canShareImage && (
+              <Button color="secondary" size="md" iconLeading={Image01} onClick={handleShareImage} isDisabled={status !== 'ready'} className="w-full">
+                {t('shareImage')}
               </Button>
             )}
             {shareResult && (
               <p role="status" className="text-sm text-secondary">
-                {t(shareResult === 'copied' ? 'billCopiedHint' : 'billDownloadedHint')}{' '}
+                {t(shareResult === 'copied' ? 'billCopiedHint' : 'billTextOnlyHint')}{' '}
                 <a href={chatUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
                   {t('openWhatsapp')}
                 </a>
