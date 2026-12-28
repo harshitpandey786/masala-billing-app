@@ -39,6 +39,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const [upiQrUrl, setUpiQrUrl] = useState(null);
   const [paid, setPaid] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
+  const [shareResult, setShareResult] = useState(null); // null | copied | downloaded
 
   const grandTotal = bills.reduce((sum, b) => sum + b.total, 0);
   const isMultiItem = bills.length > 1;
@@ -113,6 +114,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       });
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('canvas produced no blob');
+      setShareResult(null); // an earlier copy no longer matches this image
       if (imageUrlRef.current) URL.revokeObjectURL(imageUrlRef.current);
       const url = URL.createObjectURL(blob);
       imageUrlRef.current = url;
@@ -209,38 +211,51 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     doc.body.appendChild(img);
   }
 
-  function handleShare() {
+  const shareText = `Shindraj Masale bill for ${customer.name} (${customer.date}) — Total ₹${grandTotal}`;
+  const targetPhone = customer.billingMode === 'online' ? formatPhoneForWhatsApp(customer.phone) : '';
+  const chatUrl = `https://wa.me/${targetPhone}?text=${encodeURIComponent(shareText)}`;
+
+  // Phones and tablets: the native share sheet hands WhatsApp the image itself.
+  // Desktop browsers may support file sharing too, but their share sheets often
+  // don't list WhatsApp, so computers use copy-and-paste instead.
+  const imageFile = imageBlob ? new File([imageBlob], fileName, { type: 'image/png' }) : null;
+  const canShareImage =
+    !!imageFile && window.matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [imageFile] });
+
+  // A WhatsApp link can open a chat but can't carry a file, so put the bill on
+  // the clipboard, ready to paste there. Downloading is only the last resort,
+  // for browsers that won't copy images.
+  async function openChatWithBill() {
     if (!imageBlob) return;
-
-    const shareText = `Shindraj Masale bill for ${customer.name} (${customer.date}) — Total ₹${grandTotal}`;
-    const targetPhone = customer.billingMode === 'online' ? formatPhoneForWhatsApp(customer.phone) : '';
-
-    if (targetPhone) {
-      // Online orders always open the customer's own chat directly -- that's the whole
-      // point for this billing mode. WhatsApp's web link can only pre-fill text, not
-      // attach a file (no website can both target a specific contact AND auto-attach an
-      // image -- that's a WhatsApp/OS restriction, not something this app can route
-      // around), so the image downloads at the same time for a quick manual attach in
-      // the chat that's now already open.
-      const message = encodeURIComponent(`${shareText}. Bill image downloaded — attach it here.`);
-      window.open(`https://wa.me/${targetPhone}?text=${message}`, '_blank', 'noopener');
+    let result = 'copied';
+    try {
+      // Must finish before the new tab opens: the browser refuses clipboard
+      // writes from a page that has lost focus.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imageBlob })]);
+    } catch (err) {
+      console.warn('Could not copy the bill image, downloading it instead', err);
       downloadBlob(imageBlob, fileName);
+      result = 'downloaded';
+    }
+    setShareResult(result);
+    // If the browser blocks this tab, the link shown under the button still works.
+    const chat = window.open(chatUrl, '_blank');
+    if (chat) chat.opener = null;
+  }
+
+  async function handleShare() {
+    if (!canShareImage) {
+      await openChatWithBill();
       return;
     }
-
-    // Offline orders (or no phone on file) have no specific chat to target, so prefer
-    // the native share sheet when it can attach the image directly.
-    const file = new File([imageBlob], fileName, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: 'Shindraj Masale Bill', text: shareText }).catch((err) => {
-        if (err.name !== 'AbortError') console.error('Share failed', err);
-      });
-      return;
+    setShareResult(null);
+    try {
+      await navigator.share({ files: [imageFile], title: 'Shindraj Masale Bill', text: shareText });
+    } catch (err) {
+      if (err.name === 'AbortError') return; // staff closed the share sheet
+      console.error('Share failed', err);
+      await openChatWithBill();
     }
-
-    const message = encodeURIComponent(`${shareText}. Bill image downloaded — attach it here.`);
-    window.open(`https://wa.me/?text=${message}`, '_blank', 'noopener');
-    downloadBlob(imageBlob, fileName);
   }
 
   return (
@@ -492,6 +507,21 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
             >
               {t('shareToWhatsapp')}
             </Button>
+            {/* The share sheet can't jump to a number that isn't a saved contact or
+                recent chat, so online orders keep a way to open that chat. */}
+            {canShareImage && targetPhone && (
+              <Button color="secondary" size="md" onClick={openChatWithBill} isDisabled={status !== 'ready'} className="w-full">
+                {t('openCustomerChat')}
+              </Button>
+            )}
+            {shareResult && (
+              <p role="status" className="text-sm text-secondary">
+                {t(shareResult === 'copied' ? 'billCopiedHint' : 'billDownloadedHint')}{' '}
+                <a href={chatUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline">
+                  {t('openWhatsapp')}
+                </a>
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Button color="secondary" size="md" iconLeading={Image01} onClick={handleDownload} isDisabled={status !== 'ready'}>
                 {t('downloadImage')}
