@@ -15,6 +15,7 @@ import { getStoredLocation, clearStoredLocation } from './locationSession.js';
 import { supabase } from './supabaseClient.js';
 import { clearReorder, readReorder, resolveReorder } from './reorder.js';
 import { addLedgerEntry } from './creditLedger.js';
+import { useAutoUpdate } from './appUpdate.js';
 import { useLanguage } from './i18n.jsx';
 import { ArrowRight, Check, Lock01, ReceiptCheck, ShoppingCart01, Users01 } from '@untitledui/icons';
 import ShopAdminPanel from './shopAdmin/ShopAdminPanel.jsx';
@@ -177,6 +178,9 @@ export default function App() {
       cancelled = true;
     };
   }, [pendingReorder, location, pricingLoaded, pricingConfig]);
+
+  // Only the start screen has nothing to lose to a reload.
+  useAutoUpdate(view === 'billing' && step === 'start' && !pendingReorder);
 
   function handleStartOver() {
     setStep('start');
