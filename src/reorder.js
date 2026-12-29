@@ -100,6 +100,7 @@ export async function resolveReorder(spec, { locationId, pricingConfig }) {
         kind: 'product',
         productId: p.id,
         name: p.name_en,
+        nameMr: p.name_mr,
         unit: p.unit,
         qty: it.qty,
         unitPrice: Number(p.price),

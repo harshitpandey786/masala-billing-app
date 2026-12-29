@@ -795,6 +795,14 @@ const STRINGS = {
 
 const LanguageContext = createContext(null);
 
+function translate(lang, key) {
+  return STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
+}
+
+// For anything the customer receives: always Marathi, whatever language the
+// shop's own screen is set to.
+export const customerText = (key) => translate('mr', key);
+
 export function LanguageProvider({ children }) {
   const [lang, setLang] = useState(() => {
     try {
@@ -814,7 +822,7 @@ export function LanguageProvider({ children }) {
   }
 
   function t(key) {
-    return STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
+    return translate(lang, key);
   }
 
   // Swaps the whole page's font stack between the Devanagari-first and

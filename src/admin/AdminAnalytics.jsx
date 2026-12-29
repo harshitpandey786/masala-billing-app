@@ -16,7 +16,7 @@ import { Avatar } from '@/components/base/avatar/avatar';
 import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
 import { supabase } from '../supabaseClient.js';
-import { useLanguage, masalaTypeLabel } from '../i18n.jsx';
+import { customerText, useLanguage, masalaTypeLabel } from '../i18n.jsx';
 import { DEMO_ROWS } from './demoData.js';
 import { computeAnalytics } from './analytics.js';
 import { avatarColorFor } from '../utils/avatarColor.js';
@@ -463,7 +463,7 @@ export default function AdminAnalytics({ fromDate, toDate, demoMode, locations =
                         iconLeading={MessageChatCircle}
                         onClick={() => {
                           const phone = formatPhoneForWhatsApp(c.phone);
-                          const message = encodeURIComponent(t('winBackMessageTemplate').replace('{name}', c.name || ''));
+                          const message = encodeURIComponent(customerText('winBackMessageTemplate').replace('{name}', c.name || ''));
                           window.open(phone ? `https://wa.me/${phone}?text=${message}` : `https://wa.me/?text=${message}`, '_blank', 'noopener');
                         }}
                       >

@@ -37,6 +37,7 @@ export function addProductItem(orderItems, product) {
       kind: 'product',
       productId: product.id,
       name: product.name_en,
+      nameMr: product.name_mr,
       unit: product.unit,
       qty: add,
       unitPrice: Number(product.price),

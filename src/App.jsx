@@ -90,6 +90,7 @@ function synthesizeProductBill(item) {
     orderItemId: item.id,
     kind: 'product',
     type: item.name,
+    typeMr: item.nameMr,
     qtyLabel: `${item.qty} ${item.unit === 'piece' ? 'pcs' : item.unit}`,
     recipeKey: null,
     lineItems: [{ code: item.name, qty: item.qty, unit: item.unit, amount }],
