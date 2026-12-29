@@ -10,6 +10,12 @@ export function orderedBills(bills) {
   return bills.filter((bill) => bill.kind !== 'shipping');
 }
 
+// A custom masala's ingredients stay off the bill when a ready-made product is
+// on it too; each masala is then one line. Delivery alone doesn't hide them.
+export function showsIngredients(bills) {
+  return !bills.some((bill) => bill.kind === 'product');
+}
+
 // Doesn't check `kind`: a custom masala's bill has none until it's saved, and
 // products and delivery have no making charge to add.
 export function totalMakingCharge(bills) {

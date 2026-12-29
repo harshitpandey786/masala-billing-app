@@ -9,7 +9,7 @@ import { marathiIngredient, marathiName, marathiQty } from '../marathiNames.js';
 import PageHeader from '../components/shell/PageHeader.jsx';
 import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
-import { orderedBills, totalMakingCharge } from '../orderItems.js';
+import { orderedBills, showsIngredients, totalMakingCharge } from '../orderItems.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
 import { uploadBillImage } from '../billImageStore.js';
@@ -49,6 +49,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const grandTotal = bills.reduce((sum, b) => sum + b.total, 0);
   const itemBills = orderedBills(bills);
   const isMultiItem = itemBills.length > 1;
+  const listIngredients = showsIngredients(bills);
   const fileName = safeFileName(customer, 'png');
   const billIds = bills.map((b) => b.id).filter(Boolean);
 
@@ -365,7 +366,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 // A multi-item order is ONE bill -- one items table, one
                 // combined making charge, one total -- not a separate table
                 // and total banner per item (that read as several stacked
-                // bills). A custom masala's ingredients go under its own row.
+                // bills). A custom masala's ingredients go under its own row,
+                // unless a ready-made product is on the bill too.
                 <div className="bill-summary-block">
                   <table className="bill-table">
                     <thead>
@@ -378,7 +380,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                     <tbody>
                       {itemBills.map((bill) => (
                         <Fragment key={bill.orderItemId}>
-                          <tr className={bill.kind === 'product' ? undefined : 'masala-row'}>
+                          <tr className={listIngredients ? 'masala-row' : undefined}>
                             <td>
                               {bill.kind === 'product'
                                 ? productName(bill)
@@ -392,7 +394,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                             <td>{billQty(bill)}</td>
                             <td>₹{bill.kind === 'product' ? bill.total : bill.ingredientsSubtotal}</td>
                           </tr>
-                          {bill.kind !== 'product' &&
+                          {listIngredients &&
                             bill.lineItems.map((line) => (
                               <tr key={line.code} className="ingredient-row">
                                 <td>{marathiIngredient(line.code, pricingConfig?.rate_card)}</td>
