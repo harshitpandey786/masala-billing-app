@@ -3,15 +3,15 @@ import QRCode from 'qrcode';
 import { AlertCircle, CheckCircle, File06, Image01, MessageChatCircle, Printer, QrCode01, RefreshCw01 } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
 import { TextArea } from '@/components/base/textarea/textarea';
-import { useLanguage, customerText as bt, masalaTypeLabel, paymentMethodLabel } from '../i18n.jsx';
-import { marathiIngredient, marathiName, marathiQty } from '../marathiNames.js';
+import { useLanguage, billText as bt, masalaTypeLabel, paymentMethodLabel } from '../i18n.jsx';
+import { marathiIngredient } from '../marathiNames.js';
 import PageHeader from '../components/shell/PageHeader.jsx';
 import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
-import { orderedBills, showsIngredients, totalMakingCharge } from '../orderItems.js';
+import { orderedBills, showsIngredients, totalMakingCharge, unitAbbrev } from '../orderItems.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
-import { drawBill } from '../billCanvas.js';
+import { BILL_LOGO, drawBill, preloadBill } from '../billCanvas.js';
 import { buildBillMessage, whatsAppChatUrl } from '../whatsappMessage.js';
 import pricingConfig from '../../data/pricing-config.json' with { type: 'json' };
 
@@ -22,11 +22,11 @@ function safeFileName(customer, ext) {
   return `${base}.${ext}`;
 }
 
-// The bill (image, PDF, print and WhatsApp message) is always in Marathi: it
-// uses `bt` for its text, while the screen around it uses `t`, the shop's choice.
-const productName = (bill) => marathiName(bill.type, bill.typeMr);
-const billQty = (bill) =>
-  bill.kind === 'product' ? marathiQty(bill.lineItems[0].qty, bill.lineItems[0].unit) : marathiQty(bill.qtyLabel, 'kg');
+// The bill (image, PDF, print and WhatsApp message) is always in English with
+// ingredient names in Marathi: it uses `bt` for its text, while the screen
+// around it uses `t`, the shop's choice.
+const lineQty = (line) => `${line.qty} ${unitAbbrev(line.unit)}`;
+const billQty = (bill) => (bill.kind === 'product' ? lineQty(bill.lineItems[0]) : `${bill.qtyLabel} kg`);
 
 export default function ShareOutput({ customer, bills, onStartOver, pricingConfig, location }) {
   const { t } = useLanguage();
@@ -119,9 +119,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     const run = ++latestRunRef.current;
     setStatus('generating');
     try {
-      // An English screen may not have loaded the Marathi font yet.
+      // Usually loaded already (App.jsx); don't hold the bill up for long if not.
       await Promise.race([
-        document.fonts.load("16px 'Noto Sans Devanagari Variable'", 'म').catch(() => {}),
+        preloadBill(),
         new Promise((resolve) => setTimeout(resolve, 3000)),
       ]);
       if (run !== latestRunRef.current) return;
@@ -240,9 +240,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     rows: [
       ...itemBills.map((bill) =>
         bill.kind === 'product'
-          ? { label: `${productName(bill)} (${billQty(bill)})`, amount: bill.total }
+          ? { label: `${bill.type} (${billQty(bill)})`, amount: bill.total }
           : {
-              label: `${masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'mr')} (${billQty(bill)})`,
+              label: `${masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'en')} (${billQty(bill)})`,
               amount: bill.ingredientsSubtotal,
             }
       ),
@@ -313,9 +313,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       <div className="grid grid-cols-1 items-start gap-6 px-4 pt-8 lg:px-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="flex flex-col gap-4 rounded-xl bg-secondary p-4 ring-1 ring-secondary ring-inset sm:p-6">
           <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-xl shadow-sm ring-1 ring-secondary">
-            <div ref={printRef} lang="mr" className="printable-summary">
+            <div ref={printRef} lang="en" className="printable-summary">
               <div className="bill-letterhead">
-                <img src="/logo-mark.png" alt="Shindraj Masale logo" className="bill-letterhead-logo" />
+                <img src={BILL_LOGO} alt="Shindraj Masale logo" className="bill-letterhead-logo" />
                 <div>
                   <h2 className="bill-letterhead-title">{bt('appName')}</h2>
                   <p className="bill-letterhead-tagline">{bt('tagline')}</p>
@@ -334,7 +334,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 <p>
                   {customer.area} · {customer.date} ·{' '}
                   {customer.billingMode === 'online' ? bt('online') : bt('offline')}
-                  {location?.name ? ` · ${marathiName(location.name)}` : ''}
+                  {location?.name ? ` · ${location.name}` : ''}
                   {invoiceNo ? ` · ${gstin ? bt('invoiceNoLabel') : bt('billNoLabel')} ${invoiceNo}` : ''}
                 </p>
                 <p>
@@ -372,8 +372,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                           <tr className={listIngredients ? 'masala-row' : undefined}>
                             <td>
                               {bill.kind === 'product'
-                                ? productName(bill)
-                                : masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'mr')}
+                                ? bill.type
+                                : masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'en')}
                               {detailsParts(bill.details, t).length > 0 && (
                                 <div className="bill-item-details-inline">
                                   {detailsParts(bill.details, t).join(' · ')}
@@ -388,7 +388,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                               <tr key={line.code} className="ingredient-row ingredient-item">
                                 <td>{marathiIngredient(line.code, pricingConfig?.rate_card)}</td>
                                 <td>
-                                  {marathiQty(line.qty, line.unit)}
+                                  {lineQty(line)}
                                 </td>
                                 <td>₹{line.amount}</td>
                               </tr>
@@ -419,8 +419,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   <div key={bill.orderItemId} className="bill-summary-block">
                     <h3>
                       {bill.kind === 'product'
-                        ? `${productName(bill)} — ${billQty(bill)}`
-                        : `${masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'mr')} ${billQty(bill)}`}
+                        ? `${bill.type} — ${billQty(bill)}`
+                        : `${masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'en')} ${billQty(bill)}`}
                     </h3>
                     {detailsParts(bill.details, t).length > 0 && (
                       <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
@@ -445,11 +445,11 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                           <tr key={line.code} className={bill.kind === 'product' ? undefined : 'ingredient-item'}>
                             <td>
                               {bill.kind === 'product'
-                                ? productName(bill)
+                                ? bill.type
                                 : marathiIngredient(line.code, pricingConfig?.rate_card)}
                             </td>
                             <td>
-                              {marathiQty(line.qty, line.unit)}
+                              {lineQty(line)}
                             </td>
                             <td>₹{line.amount}</td>
                           </tr>

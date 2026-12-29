@@ -797,8 +797,11 @@ function translate(lang, key) {
   return STRINGS[lang]?.[key] ?? STRINGS.en[key] ?? key;
 }
 
-// For anything the customer receives: always Marathi, whatever language the
-// shop's own screen is set to.
+// The bill is always in English apart from ingredient names, whatever language
+// the shop's own screen is set to.
+export const billText = (key) => translate('en', key);
+
+// Other messages to customers are always in Marathi.
 export const customerText = (key) => translate('mr', key);
 
 export function LanguageProvider({ children }) {

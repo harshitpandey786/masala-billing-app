@@ -220,7 +220,7 @@
 
   .printable-summary .bill-table-long tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 96px 76px;
+    grid-template-columns: minmax(0, 1fr) 88px 100px;
     grid-column: 1 / -1;
   }
 

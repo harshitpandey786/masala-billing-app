@@ -17,6 +17,7 @@ import { supabase } from './supabaseClient.js';
 import { clearReorder, readReorder, resolveReorder } from './reorder.js';
 import { addLedgerEntry } from './creditLedger.js';
 import { useAutoUpdate } from './appUpdate.js';
+import { preloadBill } from './billCanvas.js';
 import { useLanguage } from './i18n.jsx';
 import { ArrowRight, Check, Lock01, ReceiptCheck, ShoppingCart01, Users01 } from '@untitledui/icons';
 import ShopAdminPanel from './shopAdmin/ShopAdminPanel.jsx';
@@ -106,6 +107,9 @@ export default function App() {
   const { t } = useLanguage();
   const reduceMotion = useReducedMotion();
   const [location, setLocation] = useState(getStoredLocation);
+  useEffect(() => {
+    preloadBill();
+  }, []);
   // 'billing' or 'shopAdmin'. Switching sections keeps any bill in progress,
   // since all billing state lives here rather than in the step components.
   const [view, setView] = useState(initialView);
