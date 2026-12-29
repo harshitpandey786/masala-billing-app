@@ -841,7 +841,11 @@ No new policy/grant needed -- §2 already lets `anon` insert this column on
 `bills`. Until this is run, bills still save normally; only the paid
 amount is left off (same fallback behavior as §11/§13).
 
-## 18. Bill image links in the WhatsApp message
+## 18. Bill image links in the WhatsApp message (no longer used)
+
+Since 2026-12-29 the app neither uploads bill images nor puts a link in the
+message. The bucket and the `/b/` rewrite stay only so links already sent to
+customers keep opening. The rest of this section is how it worked.
 
 A WhatsApp chat link can't carry an image, so the bill image is stored here
 and the message carries a link to it. Run this once in the SQL Editor:

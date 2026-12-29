@@ -14,6 +14,7 @@
   --bill-chili-dark: #8a2219;
   --bill-turmeric-tint: #fbf0dc;
 
+  container-type: inline-size;
   background: #fff;
   color: var(--bill-ink);
   padding: 16px;
@@ -198,4 +199,41 @@
 
 .printable-summary .bill-footer p {
   margin: 3px 0;
+}
+
+/* Long ingredient lists run in two columns when the bill is wide enough. The
+   shared image always is (billCanvas.js); a phone's screen isn't. */
+.printable-summary .second-column-head {
+  display: none;
+}
+
+@container (min-width: 700px) {
+  .printable-summary .bill-table-long {
+    display: block;
+  }
+
+  .printable-summary .bill-table-long :is(thead, tbody) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+  }
+
+  .printable-summary .bill-table-long tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px 76px;
+    grid-column: 1 / -1;
+  }
+
+  .printable-summary .bill-table-long :is(.ingredient-item, .split-head tr) {
+    grid-column: auto;
+  }
+
+  .printable-summary .bill-table-long td[colspan='2'] {
+    grid-column: span 2;
+  }
+
+  .printable-summary .bill-table-long .ingredient-item td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
 }

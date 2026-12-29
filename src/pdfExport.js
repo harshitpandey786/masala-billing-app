@@ -1,5 +1,5 @@
-import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
+import { drawBill } from './billCanvas.js';
 
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
@@ -12,7 +12,7 @@ const MARGIN_MM = 8;
  * just paginated to fit standard paper.
  */
 export async function nodeToPdfBlob(node) {
-  const canvas = await html2canvas(node, { backgroundColor: '#ffffff', scale: 2 });
+  const canvas = await drawBill(node, '#ffffff');
 
   const usableWidthMm = A4_WIDTH_MM - MARGIN_MM * 2;
   const usableHeightMm = A4_HEIGHT_MM - MARGIN_MM * 2;

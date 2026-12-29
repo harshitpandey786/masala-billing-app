@@ -14,9 +14,9 @@ export function formatPhoneForWhatsApp(phone) {
 /**
  * The bill as a WhatsApp message. A chat link can't carry an image, so the
  * message has to work as the bill on its own. `rows` and `totals` are
- * { label, amount }; `imageLink` is { label, url }, when the image is online.
+ * { label, amount }.
  */
-export function buildBillMessage({ heading, customerLine, rows, totals, notes, imageLink }) {
+export function buildBillMessage({ heading, customerLine, rows, totals, notes }) {
   const line = ({ label, amount }) => `${label}: ₹${amount}`;
   const build = (withRows) =>
     [
@@ -24,7 +24,6 @@ export function buildBillMessage({ heading, customerLine, rows, totals, notes, i
       withRows ? rows.map(line) : [],
       totals.map((row) => `*${line(row)}*`),
       notes ? [notes] : [],
-      imageLink ? [`${imageLink.label}:`, imageLink.url] : [],
     ]
       .filter((block) => block.length > 0)
       .map((block) => block.join('\n'))
