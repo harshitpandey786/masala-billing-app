@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import html2canvas from 'html2canvas';
 import QRCode from 'qrcode';
 import { AlertCircle, CheckCircle, File06, Image01, MessageChatCircle, Printer, QrCode01, RefreshCw01 } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
@@ -12,7 +11,7 @@ import { detailsParts } from '../masalaDetails.js';
 import { orderedBills, showsIngredients, totalMakingCharge } from '../orderItems.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
-import { uploadBillImage } from '../billImageStore.js';
+import { drawBill } from '../billCanvas.js';
 import { buildBillMessage, whatsAppChatUrl } from '../whatsappMessage.js';
 import pricingConfig from '../../data/pricing-config.json' with { type: 'json' };
 
@@ -37,8 +36,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const [status, setStatus] = useState('generating'); // generating | ready | error
   const [imageUrl, setImageUrl] = useState(null);
   const [imageBlob, setImageBlob] = useState(null);
-  const [billLink, setBillLink] = useState(null); // null when the image isn't online
-  const [linkPending, setLinkPending] = useState(true); // image still uploading
   const [pdfStatus, setPdfStatus] = useState('idle'); // idle | generating | error
   const [notes, setNotes] = useState('');
   const [upiQrUrl, setUpiQrUrl] = useState(null);
@@ -50,6 +47,10 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const itemBills = orderedBills(bills);
   const isMultiItem = itemBills.length > 1;
   const listIngredients = showsIngredients(bills);
+  // A long ingredient list goes in two columns where there's room (bill-print.css):
+  // WhatsApp crops and shrinks very tall pictures.
+  const longList = listIngredients && itemBills.some((b) => b.lineItems.length > 10);
+  const tableClass = longList ? 'bill-table bill-table-long' : 'bill-table';
   const fileName = safeFileName(customer, 'png');
   const billIds = bills.map((b) => b.id).filter(Boolean);
 
@@ -113,12 +114,10 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   }
 
   async function generateImage() {
-    // Only the newest run may set state: an older upload finishing late would
-    // otherwise put a link to an out-of-date bill in the message.
+    // Only the newest run may set state: an older one finishing late would
+    // otherwise put back an out-of-date bill.
     const run = ++latestRunRef.current;
     setStatus('generating');
-    setBillLink(null);
-    setLinkPending(true);
     try {
       // An English screen may not have loaded the Marathi font yet.
       await Promise.race([
@@ -126,10 +125,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
         new Promise((resolve) => setTimeout(resolve, 3000)),
       ]);
       if (run !== latestRunRef.current) return;
-      const canvas = await html2canvas(printRef.current, {
-        backgroundColor: '#f0e4c8',
-        scale: 2,
-      });
+      const canvas = await drawBill(printRef.current);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('canvas produced no blob');
       if (run !== latestRunRef.current) return;
@@ -140,12 +136,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       setImageUrl(url);
       setImageBlob(blob);
       setStatus('ready');
-      // Share waits for this (printing doesn't), so the message only ever
-      // carries a link that already works.
-      const link = await uploadBillImage(blob);
-      if (run !== latestRunRef.current) return;
-      setBillLink(link);
-      setLinkPending(false);
     } catch (err) {
       if (run !== latestRunRef.current) return;
       console.error('Bill image generation failed', err);
@@ -177,7 +167,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       touchedNotesRef.current = true;
       return;
     }
-    // The current image and link no longer match the note being typed.
+    // The current image no longer matches the note being typed.
     latestRunRef.current += 1;
     setStatus('generating');
     const id = setTimeout(() => {
@@ -269,7 +259,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
         : []),
     ],
     notes: notes && `${bt('billNotesLabel')}: ${notes}`,
-    imageLink: billLink && { label: bt('viewBillLink'), url: billLink },
   });
   const chatUrl = whatsAppChatUrl(customer.phone, billMessage);
 
@@ -282,7 +271,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
 
   // Copies the bill image, then opens the customer's own chat to paste it into:
   // no website can attach a file to a chat link. The message still has the
-  // written bill and image link, in case the paste is missed or the copy fails.
+  // written bill, in case the paste is missed or the copy fails.
   async function handleShare() {
     if (!imageBlob) return;
     let result = 'textOnly';
@@ -369,7 +358,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 // bills). A custom masala's ingredients go under its own row,
                 // unless a ready-made product is on the bill too.
                 <div className="bill-summary-block">
-                  <table className="bill-table">
+                  <table className={tableClass}>
                     <thead>
                       <tr>
                         <th>{bt('particulars')}</th>
@@ -396,7 +385,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                           </tr>
                           {listIngredients &&
                             bill.lineItems.map((line) => (
-                              <tr key={line.code} className="ingredient-row">
+                              <tr key={line.code} className="ingredient-row ingredient-item">
                                 <td>{marathiIngredient(line.code, pricingConfig?.rate_card)}</td>
                                 <td>
                                   {marathiQty(line.qty, line.unit)}
@@ -436,17 +425,24 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                     {detailsParts(bill.details, t).length > 0 && (
                       <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
                     )}
-                    <table className="bill-table">
-                      <thead>
+                    <table className={tableClass}>
+                      <thead className="split-head">
                         <tr>
                           <th>{bt('particulars')}</th>
                           <th>{bt('quantity')}</th>
                           <th>{bt('amount')}</th>
                         </tr>
+                        {longList && (
+                          <tr className="second-column-head" aria-hidden="true">
+                            <th>{bt('particulars')}</th>
+                            <th>{bt('quantity')}</th>
+                            <th>{bt('amount')}</th>
+                          </tr>
+                        )}
                       </thead>
                       <tbody>
                         {bill.lineItems.map((line) => (
-                          <tr key={line.code}>
+                          <tr key={line.code} className={bill.kind === 'product' ? undefined : 'ingredient-item'}>
                             <td>
                               {bill.kind === 'product'
                                 ? productName(bill)
@@ -572,8 +568,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
               size="lg"
               iconLeading={MessageChatCircle}
               onClick={handleShare}
-              isDisabled={status !== 'ready' || linkPending}
-              isLoading={status === 'generating' || (status === 'ready' && linkPending)}
+              isDisabled={status !== 'ready'}
+              isLoading={status === 'generating'}
               className="w-full"
             >
               {t('shareToWhatsapp')}
