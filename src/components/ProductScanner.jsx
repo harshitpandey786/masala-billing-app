@@ -10,6 +10,7 @@ import { listProducts, lookupProductByBarcode } from '../productLookup.js';
 import { supabase } from '../supabaseClient.js';
 import { remoteScanChannelName, scanPageUrl } from '../remoteScan.js';
 import { useLanguage } from '../i18n.jsx';
+import { INVENTORY_ENABLED } from '../siteConfig.js';
 import { ProductThumb } from './ProductThumb.jsx';
 
 // Imported website products are named "Malvani Masala - Pack of 1"; show the
@@ -220,7 +221,8 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
                 // Ready-made packets are always sellable at the counter; only a
                 // loose item whose count has actually been entered and hit zero
                 // is flagged.
-                const out = p.category !== 'ready_made' && p.qtyOnHand != null && p.qtyOnHand <= 0;
+                const out =
+                  INVENTORY_ENABLED && p.category !== 'ready_made' && p.qtyOnHand != null && p.qtyOnHand <= 0;
                 const { base, pack } = splitPackName(p.name_en);
                 return (
                   <button

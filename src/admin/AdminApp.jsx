@@ -6,7 +6,7 @@ import AdminLogin from './AdminLogin.jsx';
 import AdminDashboard from './AdminDashboard.jsx';
 import LanguageToggle from '../components/LanguageToggle.jsx';
 import { useLanguage } from '../i18n.jsx';
-import { shopUrl } from '../siteConfig.js';
+import { INVENTORY_ENABLED, shopUrl } from '../siteConfig.js';
 
 const SESSION_KEY = 'shindraj_admin_ok';
 
@@ -62,7 +62,7 @@ export default function AdminApp() {
         viewItem('orders', t('ordersNavLink'), Receipt),
         viewItem('customers', t('customersNavLink'), Users01),
         viewItem('pricing', t('pricingManagerTitle'), Tag03),
-        viewItem('products', t('productsManagerTitle'), Package),
+        viewItem('products', t(INVENTORY_ENABLED ? 'productsManagerTitle' : 'productsOnlyTitle'), Package),
         viewItem('shops', t('locationsManagerTitle'), Building07),
       ],
     },

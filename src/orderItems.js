@@ -4,6 +4,18 @@ export const TAP_QTY = { piece: 1, kg: 1, g: 100 };
 export const STEP_QTY = { piece: 1, kg: 0.25, g: 50 };
 export const roundQty = (n) => Math.round(n * 1000) / 1000;
 
+// A delivery charge is saved as a bill row of its own, but it isn't something
+// the customer ordered: one masala plus delivery is still a one-item order.
+export function orderedBills(bills) {
+  return bills.filter((bill) => bill.kind !== 'shipping');
+}
+
+// Doesn't check `kind`: a custom masala's bill has none until it's saved, and
+// products and delivery have no making charge to add.
+export function totalMakingCharge(bills) {
+  return bills.reduce((sum, bill) => sum + (bill.makingCharge || 0), 0);
+}
+
 export function unitAbbrev(unit) {
   if (unit === 'piece') return 'pcs';
   if (unit === 'kg') return 'kg';

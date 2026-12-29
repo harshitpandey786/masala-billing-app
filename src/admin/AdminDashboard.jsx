@@ -8,6 +8,7 @@ import PageHeader from '../components/shell/PageHeader.jsx';
 import { supabase } from '../supabaseClient.js';
 import { DEMO_STORAGE_KEY, getInitialDemoMode } from './demoData.js';
 import { useLanguage } from '../i18n.jsx';
+import { INVENTORY_ENABLED } from '../siteConfig.js';
 import AdminAnalytics from './AdminAnalytics.jsx';
 import AdminPricing from './AdminPricing.jsx';
 import AdminProducts from './AdminProducts.jsx';
@@ -145,7 +146,10 @@ export default function AdminDashboard({ view = 'overview' }) {
   if (view === 'products') {
     return (
       <div className="flex flex-col gap-8 pb-12">
-        <PageHeader title={t('productsManagerTitle')} description={t('productsPageHint')} />
+        <PageHeader
+          title={t(INVENTORY_ENABLED ? 'productsManagerTitle' : 'productsOnlyTitle')}
+          description={t(INVENTORY_ENABLED ? 'productsPageHint' : 'productsOnlyPageHint')}
+        />
         <div className="px-4 lg:px-8">
           <AdminProducts />
         </div>

@@ -8,6 +8,7 @@ import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { supabase } from '../supabaseClient.js';
 import { useLanguage } from '../i18n.jsx';
+import { INVENTORY_ENABLED } from '../siteConfig.js';
 import { ProductThumb } from '../components/ProductThumb.jsx';
 import shindrajCatalog from '../../data/shindraj-catalog.json' with { type: 'json' };
 
@@ -652,7 +653,7 @@ function StockGrid({ products, locations, stockLevels, onChanged, onSaved }) {
   }
 
   if (locations.length === 0) {
-    return <p className="text-sm text-tertiary">{t('noLocationsYetHint')}</p>;
+    return <p className="text-sm text-tertiary">{t(INVENTORY_ENABLED ? 'noLocationsYetHint' : 'noLocationsForPricesHint')}</p>;
   }
 
   function Cell({ product, locationId, field, fallback, label }) {
@@ -693,11 +694,13 @@ function StockGrid({ products, locations, stockLevels, onChanged, onSaved }) {
   return (
     <div className="flex flex-col gap-3">
       <SubHeader
-        title={t('stockGridTitle')}
+        title={t(INVENTORY_ENABLED ? 'stockGridTitle' : 'priceGridTitle')}
         actions={
-          <Button size="sm" color="secondary" onClick={markAllReadyMadeInStock} isLoading={markingInStock}>
-            {t('markReadyMadeInStock')}
-          </Button>
+          INVENTORY_ENABLED && (
+            <Button size="sm" color="secondary" onClick={markAllReadyMadeInStock} isLoading={markingInStock}>
+              {t('markReadyMadeInStock')}
+            </Button>
+          )
         }
       />
       <div className="overflow-x-auto rounded-lg ring-1 ring-secondary ring-inset">
@@ -706,7 +709,7 @@ function StockGrid({ products, locations, stockLevels, onChanged, onSaved }) {
             <tr>
               <th className={th}>{t('tableNameEn')}</th>
               {locations.map((loc) => (
-                <th key={loc.id} colSpan={2} className={`${th} border-l text-secondary`}>
+                <th key={loc.id} colSpan={INVENTORY_ENABLED ? 2 : 1} className={`${th} border-l text-secondary`}>
                   {loc.name}
                 </th>
               ))}
@@ -716,7 +719,7 @@ function StockGrid({ products, locations, stockLevels, onChanged, onSaved }) {
               {locations.map((loc) => (
                 <Fragment key={loc.id}>
                   <th className={`${th} border-l`}>{t('priceLabel')}</th>
-                  <th className={th}>{t('quantity')}</th>
+                  {INVENTORY_ENABLED && <th className={th}>{t('quantity')}</th>}
                 </Fragment>
               ))}
             </tr>
@@ -735,9 +738,11 @@ function StockGrid({ products, locations, stockLevels, onChanged, onSaved }) {
                     <td className={`${td} border-l`}>
                       {Cell({ product: p, locationId: loc.id, field: 'price', fallback: p.price, label: t('priceLabel') })}
                     </td>
-                    <td className={td}>
-                      {Cell({ product: p, locationId: loc.id, field: 'qty_on_hand', fallback: 0, label: t('quantity') })}
-                    </td>
+                    {INVENTORY_ENABLED && (
+                      <td className={td}>
+                        {Cell({ product: p, locationId: loc.id, field: 'qty_on_hand', fallback: 0, label: t('quantity') })}
+                      </td>
+                    )}
                   </Fragment>
                 ))}
               </tr>

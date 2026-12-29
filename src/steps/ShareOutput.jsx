@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import QRCode from 'qrcode';
 import { AlertCircle, CheckCircle, File06, Image01, MessageChatCircle, Printer, QrCode01, RefreshCw01 } from '@untitledui/icons';
@@ -8,6 +8,7 @@ import { useLanguage, masalaTypeLabel, paymentMethodLabel, ingredientLabel } fro
 import PageHeader from '../components/shell/PageHeader.jsx';
 import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
+import { orderedBills, totalMakingCharge, unitAbbrev } from '../orderItems.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
 import { uploadBillImage } from '../billImageStore.js';
@@ -39,7 +40,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   const [shareResult, setShareResult] = useState(null); // null | copied | textOnly
 
   const grandTotal = bills.reduce((sum, b) => sum + b.total, 0);
-  const isMultiItem = bills.length > 1;
+  const itemBills = orderedBills(bills);
+  const isMultiItem = itemBills.length > 1;
   const fileName = safeFileName(customer, 'png');
   const billIds = bills.map((b) => b.id).filter(Boolean);
 
@@ -47,7 +49,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
   // one making-charge line for every custom masala in the order, not one
   // per item, and the manual shipping charge (if any) pulled out of the
   // items list since it isn't a priced recipe/product line.
-  const combinedMakingCharge = bills.reduce((sum, b) => sum + (b.kind === 'custom' ? b.makingCharge || 0 : 0), 0);
+  const combinedMakingCharge = totalMakingCharge(bills);
   const shippingBill = bills.find((b) => b.kind === 'shipping');
 
   // A "Tax Invoice" with a GST breakup only makes sense once the shop has a
@@ -232,16 +234,14 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       .filter(Boolean)
       .join(' · '),
     rows: [
-      ...bills
-        .filter((bill) => bill.kind !== 'shipping')
-        .map((bill) =>
-          bill.kind === 'product'
-            ? { label: `${bill.type} (${bill.qtyLabel})`, amount: bill.total }
-            : {
-                label: `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} (${bill.qtyLabel} kg)`,
-                amount: bill.ingredientsSubtotal,
-              }
-        ),
+      ...itemBills.map((bill) =>
+        bill.kind === 'product'
+          ? { label: `${bill.type} (${bill.qtyLabel})`, amount: bill.total }
+          : {
+              label: `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} (${bill.qtyLabel} kg)`,
+              amount: bill.ingredientsSubtotal,
+            }
+      ),
       ...(combinedMakingCharge > 0 ? [{ label: t('finalMakingCharge'), amount: combinedMakingCharge }] : []),
       ...(shippingBill ? [{ label: t('shippingChargeLabel'), amount: shippingBill.total }] : []),
     ],
@@ -350,10 +350,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
 
               {isMultiItem ? (
                 // A multi-item order is ONE bill -- one items table, one
-                // combined making charge, one total -- not a separate
-                // ingredient breakdown and total banner per item (that read
-                // as several stacked bills; see the per-item version below,
-                // still used for a single-item order).
+                // combined making charge, one total -- not a separate table
+                // and total banner per item (that read as several stacked
+                // bills). A custom masala's ingredients go under its own row.
                 <div className="bill-summary-block">
                   <table className="bill-table">
                     <thead>
@@ -364,10 +363,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                       </tr>
                     </thead>
                     <tbody>
-                      {bills
-                        .filter((bill) => bill.kind !== 'shipping')
-                        .map((bill) => (
-                          <tr key={bill.orderItemId}>
+                      {itemBills.map((bill) => (
+                        <Fragment key={bill.orderItemId}>
+                          <tr className={bill.kind === 'product' ? undefined : 'masala-row'}>
                             <td>
                               {bill.kind === 'product'
                                 ? bill.type
@@ -381,7 +379,18 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                             <td>{bill.kind === 'product' ? bill.qtyLabel : `${bill.qtyLabel} kg`}</td>
                             <td>₹{bill.kind === 'product' ? bill.total : bill.ingredientsSubtotal}</td>
                           </tr>
-                        ))}
+                          {bill.kind !== 'product' &&
+                            bill.lineItems.map((line) => (
+                              <tr key={line.code} className="ingredient-row">
+                                <td>{ingredientLabel(line.code, pricingConfig?.rate_card, lang)}</td>
+                                <td>
+                                  {line.qty} {unitAbbrev(line.unit)}
+                                </td>
+                                <td>₹{line.amount}</td>
+                              </tr>
+                            ))}
+                        </Fragment>
+                      ))}
                       {combinedMakingCharge > 0 && (
                         <tr className="making-charge-row">
                           <td colSpan={2}>{t('finalMakingCharge')}</td>
@@ -402,7 +411,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   </table>
                 </div>
               ) : (
-                bills.map((bill) => (
+                itemBills.map((bill) => (
                   <div key={bill.orderItemId} className="bill-summary-block">
                     <h3>
                       {bill.kind === 'product'
@@ -425,7 +434,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                           <tr key={line.code}>
                             <td>{ingredientLabel(line.code, pricingConfig?.rate_card, lang)}</td>
                             <td>
-                              {line.qty} {line.unit === 'piece' ? 'pcs' : line.unit === 'kg' ? 'kg' : 'g'}
+                              {line.qty} {unitAbbrev(line.unit)}
                             </td>
                             <td>₹{line.amount}</td>
                           </tr>
@@ -442,9 +451,15 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                             </tr>
                           </>
                         )}
+                        {shippingBill && (
+                          <tr className="making-charge-row">
+                            <td colSpan={2}>{t('shippingChargeLabel')}</td>
+                            <td>₹{shippingBill.total}</td>
+                          </tr>
+                        )}
                         <tr className="total-row">
                           <td colSpan={2}>{t('total')}</td>
-                          <td>₹{bill.total}</td>
+                          <td>₹{grandTotal}</td>
                         </tr>
                       </tbody>
                     </table>

@@ -6,6 +6,7 @@ import { Input } from '@/components/base/input/input';
 import { NativeSelect } from '@/components/base/select/select-native';
 import { supabase } from '../supabaseClient.js';
 import { useLanguage } from '../i18n.jsx';
+import { INVENTORY_ENABLED } from '../siteConfig.js';
 
 const th = 'border-b border-secondary bg-secondary px-4 py-3 text-left text-xs font-semibold whitespace-nowrap text-tertiary md:px-6';
 const td = 'border-b border-secondary px-4 py-3 align-middle text-sm text-tertiary md:px-6';
@@ -310,7 +311,7 @@ export default function ShopProductPricing({ locationId }) {
                 <th className={th}>{t('tableNameMr')}</th>
                 <th className={th}>{t('unitLabel')}</th>
                 <th className={th}>{t('priceLabel')}</th>
-                <th className={th}>{t('stockHereLabel')}</th>
+                {INVENTORY_ENABLED && <th className={th}>{t('stockHereLabel')}</th>}
               </tr>
             </thead>
             <tbody>
@@ -381,7 +382,7 @@ export default function ShopProductPricing({ locationId }) {
                     </div>
                   </td>
                   <td className={td}>{cell(p, 'price', p.price, t('priceLabel'))}</td>
-                  <td className={td}>{cell(p, 'qty_on_hand', 0, t('stockHereLabel'))}</td>
+                  {INVENTORY_ENABLED && <td className={td}>{cell(p, 'qty_on_hand', 0, t('stockHereLabel'))}</td>}
                 </tr>
               ))}
             </tbody>

@@ -11,6 +11,12 @@ export const ADMIN_HOSTS = ['shindraj-admin.vercel.app'];
 
 export const ADMIN_ON_SHOP_SITE = true;
 
+// The inventory switch. While false, no stock counts or "Out of stock" labels
+// show anywhere and sales don't change the counts; product prices are separate
+// and keep working. The saved counts stay in the database but go out of date,
+// so do a recount in each shop after turning this on.
+export const INVENTORY_ENABLED = false;
+
 export function isAdminHost(hostname = window.location.hostname) {
   return ADMIN_HOSTS.includes(hostname) || hostname.startsWith('admin.');
 }
