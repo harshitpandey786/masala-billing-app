@@ -4,11 +4,12 @@ import QRCode from 'qrcode';
 import { AlertCircle, CheckCircle, File06, Image01, MessageChatCircle, Printer, QrCode01, RefreshCw01 } from '@untitledui/icons';
 import { Button } from '@/components/base/buttons/button';
 import { TextArea } from '@/components/base/textarea/textarea';
-import { useLanguage, masalaTypeLabel, paymentMethodLabel, ingredientLabel } from '../i18n.jsx';
+import { useLanguage, customerText as bt, masalaTypeLabel, paymentMethodLabel } from '../i18n.jsx';
+import { marathiIngredient, marathiName, marathiQty } from '../marathiNames.js';
 import PageHeader from '../components/shell/PageHeader.jsx';
 import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
-import { orderedBills, totalMakingCharge, unitAbbrev } from '../orderItems.js';
+import { orderedBills, totalMakingCharge } from '../orderItems.js';
 import { computeGstBreakup } from '../gst.js';
 import { buildUpiLink } from '../upiQr.js';
 import { uploadBillImage } from '../billImageStore.js';
@@ -22,8 +23,14 @@ function safeFileName(customer, ext) {
   return `${base}.${ext}`;
 }
 
+// The bill (image, PDF, print and WhatsApp message) is always in Marathi: it
+// uses `bt` for its text, while the screen around it uses `t`, the shop's choice.
+const productName = (bill) => marathiName(bill.type, bill.typeMr);
+const billQty = (bill) =>
+  bill.kind === 'product' ? marathiQty(bill.lineItems[0].qty, bill.lineItems[0].unit) : marathiQty(bill.qtyLabel, 'kg');
+
 export default function ShareOutput({ customer, bills, onStartOver, pricingConfig, location }) {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
   const printRef = useRef(null);
   const imageUrlRef = useRef(null);
   const latestRunRef = useRef(0);
@@ -112,6 +119,12 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     setBillLink(null);
     setLinkPending(true);
     try {
+      // An English screen may not have loaded the Marathi font yet.
+      await Promise.race([
+        document.fonts.load("16px 'Noto Sans Devanagari Variable'", 'म').catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 3000)),
+      ]);
+      if (run !== latestRunRef.current) return;
       const canvas = await html2canvas(printRef.current, {
         backgroundColor: '#f0e4c8',
         scale: 2,
@@ -229,33 +242,33 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
 
   // Same rows as the combined bill table below: items, making charge, shipping.
   const billMessage = buildBillMessage({
-    heading: t('appName'),
-    customerLine: [customer.name, customer.date, invoiceNo && `${t('billNoLabel')} ${invoiceNo}`]
+    heading: bt('appName'),
+    customerLine: [customer.name, customer.date, invoiceNo && `${bt('billNoLabel')} ${invoiceNo}`]
       .filter(Boolean)
       .join(' · '),
     rows: [
       ...itemBills.map((bill) =>
         bill.kind === 'product'
-          ? { label: `${bill.type} (${bill.qtyLabel})`, amount: bill.total }
+          ? { label: `${productName(bill)} (${billQty(bill)})`, amount: bill.total }
           : {
-              label: `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} (${bill.qtyLabel} kg)`,
+              label: `${masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'mr')} (${billQty(bill)})`,
               amount: bill.ingredientsSubtotal,
             }
       ),
-      ...(combinedMakingCharge > 0 ? [{ label: t('finalMakingCharge'), amount: combinedMakingCharge }] : []),
-      ...(shippingBill ? [{ label: t('shippingChargeLabel'), amount: shippingBill.total }] : []),
+      ...(combinedMakingCharge > 0 ? [{ label: bt('finalMakingCharge'), amount: combinedMakingCharge }] : []),
+      ...(shippingBill ? [{ label: bt('shippingChargeLabel'), amount: shippingBill.total }] : []),
     ],
     totals: [
-      { label: t('total'), amount: grandTotal },
+      { label: bt('total'), amount: grandTotal },
       ...(isPartPayment
         ? [
-            { label: t('partPaymentPaidLabel'), amount: customer.paidAmount },
-            { label: t('partPaymentDueLabel'), amount: dueAmount },
+            { label: bt('partPaymentPaidLabel'), amount: customer.paidAmount },
+            { label: bt('partPaymentDueLabel'), amount: dueAmount },
           ]
         : []),
     ],
-    notes: notes && `${t('billNotesLabel')}: ${notes}`,
-    imageLink: billLink && { label: t('viewBillLink'), url: billLink },
+    notes: notes && `${bt('billNotesLabel')}: ${notes}`,
+    imageLink: billLink && { label: bt('viewBillLink'), url: billLink },
   });
   const chatUrl = whatsAppChatUrl(customer.phone, billMessage);
 
@@ -310,15 +323,15 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
       <div className="grid grid-cols-1 items-start gap-6 px-4 pt-8 lg:px-8 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="flex flex-col gap-4 rounded-xl bg-secondary p-4 ring-1 ring-secondary ring-inset sm:p-6">
           <div className="mx-auto w-full max-w-2xl overflow-hidden rounded-xl shadow-sm ring-1 ring-secondary">
-            <div ref={printRef} className="printable-summary">
+            <div ref={printRef} lang="mr" className="printable-summary">
               <div className="bill-letterhead">
                 <img src="/logo-mark.png" alt="Shindraj Masale logo" className="bill-letterhead-logo" />
                 <div>
-                  <h2 className="bill-letterhead-title">{t('appName')}</h2>
-                  <p className="bill-letterhead-tagline">{t('tagline')}</p>
+                  <h2 className="bill-letterhead-title">{bt('appName')}</h2>
+                  <p className="bill-letterhead-tagline">{bt('tagline')}</p>
                   {gstin && (
                     <p className="bill-gstin-line">
-                      {t('taxInvoiceLabel')} · {t('gstinLabel')}: {gstin}
+                      {bt('taxInvoiceLabel')} · {bt('gstinLabel')}: {gstin}
                     </p>
                   )}
                 </div>
@@ -330,21 +343,21 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                 </p>
                 <p>
                   {customer.area} · {customer.date} ·{' '}
-                  {customer.billingMode === 'online' ? t('online') : t('offline')}
-                  {location?.name ? ` · ${location.name}` : ''}
-                  {invoiceNo ? ` · ${gstin ? t('invoiceNoLabel') : t('billNoLabel')} ${invoiceNo}` : ''}
+                  {customer.billingMode === 'online' ? bt('online') : bt('offline')}
+                  {location?.name ? ` · ${marathiName(location.name)}` : ''}
+                  {invoiceNo ? ` · ${gstin ? bt('invoiceNoLabel') : bt('billNoLabel')} ${invoiceNo}` : ''}
                 </p>
                 <p>
-                  {t('billMadeByLabel')}: {customer.pocName}
+                  {bt('billMadeByLabel')}: {customer.pocName}
                   {customer.paymentMethod
-                    ? ` · ${t('paymentMethodLabel')}: ${paymentMethodLabel(t, customer.paymentMethod)}${selectedHandle ? ` (${selectedHandle.label})` : ''}`
+                    ? ` · ${bt('paymentMethodLabel')}: ${paymentMethodLabel(bt, customer.paymentMethod)}${selectedHandle ? ` (${selectedHandle.label})` : ''}`
                     : ''}
                 </p>
               </div>
 
               {notes && (
                 <p className="bill-notes-recap">
-                  <strong>{t('billNotesLabel')}:</strong> {notes}
+                  <strong>{bt('billNotesLabel')}:</strong> {notes}
                 </p>
               )}
 
@@ -357,9 +370,9 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   <table className="bill-table">
                     <thead>
                       <tr>
-                        <th>{t('particulars')}</th>
-                        <th>{t('quantity')}</th>
-                        <th>{t('amount')}</th>
+                        <th>{bt('particulars')}</th>
+                        <th>{bt('quantity')}</th>
+                        <th>{bt('amount')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -368,23 +381,23 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                           <tr className={bill.kind === 'product' ? undefined : 'masala-row'}>
                             <td>
                               {bill.kind === 'product'
-                                ? bill.type
-                                : masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)}
+                                ? productName(bill)
+                                : masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'mr')}
                               {detailsParts(bill.details, t).length > 0 && (
                                 <div className="bill-item-details-inline">
                                   {detailsParts(bill.details, t).join(' · ')}
                                 </div>
                               )}
                             </td>
-                            <td>{bill.kind === 'product' ? bill.qtyLabel : `${bill.qtyLabel} kg`}</td>
+                            <td>{billQty(bill)}</td>
                             <td>₹{bill.kind === 'product' ? bill.total : bill.ingredientsSubtotal}</td>
                           </tr>
                           {bill.kind !== 'product' &&
                             bill.lineItems.map((line) => (
                               <tr key={line.code} className="ingredient-row">
-                                <td>{ingredientLabel(line.code, pricingConfig?.rate_card, lang)}</td>
+                                <td>{marathiIngredient(line.code, pricingConfig?.rate_card)}</td>
                                 <td>
-                                  {line.qty} {unitAbbrev(line.unit)}
+                                  {marathiQty(line.qty, line.unit)}
                                 </td>
                                 <td>₹{line.amount}</td>
                               </tr>
@@ -393,18 +406,18 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                       ))}
                       {combinedMakingCharge > 0 && (
                         <tr className="making-charge-row">
-                          <td colSpan={2}>{t('finalMakingCharge')}</td>
+                          <td colSpan={2}>{bt('finalMakingCharge')}</td>
                           <td>₹{combinedMakingCharge}</td>
                         </tr>
                       )}
                       {shippingBill && (
                         <tr className="making-charge-row">
-                          <td colSpan={2}>{t('shippingChargeLabel')}</td>
+                          <td colSpan={2}>{bt('shippingChargeLabel')}</td>
                           <td>₹{shippingBill.total}</td>
                         </tr>
                       )}
                       <tr className="total-row">
-                        <td colSpan={2}>{t('total')}</td>
+                        <td colSpan={2}>{bt('total')}</td>
                         <td>₹{grandTotal}</td>
                       </tr>
                     </tbody>
@@ -415,8 +428,8 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   <div key={bill.orderItemId} className="bill-summary-block">
                     <h3>
                       {bill.kind === 'product'
-                        ? `${bill.type} — ${bill.qtyLabel}`
-                        : `${masalaTypeLabel(t, bill.type, pricingConfig?.masala_types, lang)} ${bill.qtyLabel} kg`}
+                        ? `${productName(bill)} — ${billQty(bill)}`
+                        : `${masalaTypeLabel(bt, bill.type, pricingConfig?.masala_types, 'mr')} ${billQty(bill)}`}
                     </h3>
                     {detailsParts(bill.details, t).length > 0 && (
                       <p className="bill-item-details">{detailsParts(bill.details, t).join(' · ')}</p>
@@ -424,17 +437,21 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                     <table className="bill-table">
                       <thead>
                         <tr>
-                          <th>{t('particulars')}</th>
-                          <th>{t('quantity')}</th>
-                          <th>{t('amount')}</th>
+                          <th>{bt('particulars')}</th>
+                          <th>{bt('quantity')}</th>
+                          <th>{bt('amount')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {bill.lineItems.map((line) => (
                           <tr key={line.code}>
-                            <td>{ingredientLabel(line.code, pricingConfig?.rate_card, lang)}</td>
                             <td>
-                              {line.qty} {unitAbbrev(line.unit)}
+                              {bill.kind === 'product'
+                                ? productName(bill)
+                                : marathiIngredient(line.code, pricingConfig?.rate_card)}
+                            </td>
+                            <td>
+                              {marathiQty(line.qty, line.unit)}
                             </td>
                             <td>₹{line.amount}</td>
                           </tr>
@@ -442,23 +459,23 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                         {bill.kind !== 'product' && (
                           <>
                             <tr className="subtotal-row">
-                              <td colSpan={2}>{t('ingredientsSubtotal')}</td>
+                              <td colSpan={2}>{bt('ingredientsSubtotal')}</td>
                               <td>₹{bill.ingredientsSubtotal}</td>
                             </tr>
                             <tr className="making-charge-row">
-                              <td colSpan={2}>{t('makingCharge')}</td>
+                              <td colSpan={2}>{bt('makingCharge')}</td>
                               <td>₹{bill.makingCharge}</td>
                             </tr>
                           </>
                         )}
                         {shippingBill && (
                           <tr className="making-charge-row">
-                            <td colSpan={2}>{t('shippingChargeLabel')}</td>
+                            <td colSpan={2}>{bt('shippingChargeLabel')}</td>
                             <td>₹{shippingBill.total}</td>
                           </tr>
                         )}
                         <tr className="total-row">
-                          <td colSpan={2}>{t('total')}</td>
+                          <td colSpan={2}>{bt('total')}</td>
                           <td>₹{grandTotal}</td>
                         </tr>
                       </tbody>
@@ -470,11 +487,11 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
               {isPartPayment && (
                 <div className="bill-tax-breakup">
                   <div className="bill-tax-breakup-row">
-                    <span>{t('partPaymentPaidLabel')}</span>
+                    <span>{bt('partPaymentPaidLabel')}</span>
                     <span>₹{customer.paidAmount}</span>
                   </div>
                   <div className="bill-tax-breakup-row">
-                    <span>{t('partPaymentDueLabel')}</span>
+                    <span>{bt('partPaymentDueLabel')}</span>
                     <span>₹{dueAmount}</span>
                   </div>
                 </div>
@@ -483,15 +500,15 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
               {gstBreakup && (
                 <div className="bill-tax-breakup">
                   <div className="bill-tax-breakup-row">
-                    <span>{t('taxableValueLabel')}</span>
+                    <span>{bt('taxableValueLabel')}</span>
                     <span>₹{gstBreakup.taxableValue.toFixed(2)}</span>
                   </div>
                   <div className="bill-tax-breakup-row">
-                    <span>{t('cgstLabel')}</span>
+                    <span>{bt('cgstLabel')}</span>
                     <span>₹{gstBreakup.cgst.toFixed(2)}</span>
                   </div>
                   <div className="bill-tax-breakup-row">
-                    <span>{t('sgstLabel')}</span>
+                    <span>{bt('sgstLabel')}</span>
                     <span>₹{gstBreakup.sgst.toFixed(2)}</span>
                   </div>
                 </div>
@@ -502,7 +519,7 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
                   {businessInfo.address && <p>{businessInfo.address}</p>}
                   {businessInfo.follow_us && (
                     <p>
-                      {t('followUsAt')}: {businessInfo.follow_us}
+                      {bt('followUsAt')}: {businessInfo.follow_us}
                     </p>
                   )}
                 </div>
