@@ -10,6 +10,7 @@ import ShareOutput from './steps/ShareOutput.jsx';
 import LocationLogin from './steps/LocationLogin.jsx';
 import { logOrderToSupabase } from './orderLogger.js';
 import { decrementStock } from './productLookup.js';
+import { INVENTORY_ENABLED } from './siteConfig.js';
 import { fetchPricingConfig } from './pricingData.js';
 import { getStoredLocation, clearStoredLocation } from './locationSession.js';
 import { supabase } from './supabaseClient.js';
@@ -263,10 +264,12 @@ export default function App() {
       });
     }
     const logged = await logOrderToSupabase(customer, finalBills, location);
-    const productLines = finalBills
-      .filter((b) => b.kind === 'product')
-      .map((b) => ({ productId: b.productId, qty: b.productQty }));
-    decrementStock(location?.id, productLines);
+    if (INVENTORY_ENABLED) {
+      const productLines = finalBills
+        .filter((b) => b.kind === 'product')
+        .map((b) => ({ productId: b.productId, qty: b.productQty }));
+      decrementStock(location?.id, productLines);
+    }
     // "Credit" is a payment method, not just a note -- the customer now
     // owes this bill's total, so it goes straight into their khata balance
     // instead of the shop having to remember to log it separately.

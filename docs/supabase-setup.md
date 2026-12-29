@@ -269,6 +269,10 @@ seem to work immediately, run `NOTIFY pgrst, 'reload schema';` to force it.
 
 ## 8. Multi-shop login, barcoded products, and per-shop stock
 
+> Stock counts are switched off in the app for now: see `INVENTORY_ENABLED` in
+> `src/siteConfig.js`. `stock_levels` is still needed, since it also holds each
+> shop's product prices.
+
 Adds: a shop login per physical location (so every bill is tagged with the
 shop that made it, with no manual picker), a barcode-scannable product
 catalog for ready-made/loose items sold alongside custom masala, and

@@ -183,6 +183,10 @@ const STRINGS = {
     quantityLabel: 'Quantity',
 
     productsManagerTitle: 'Products & Stock',
+    productsOnlyTitle: 'Products',
+    productsOnlyPageHint: 'Every ready-made and loose product, its barcode, and its price at each shop.',
+    priceGridTitle: 'Prices by Shop',
+    noLocationsForPricesHint: 'Add a shop before setting prices.',
     productsTableTitle: 'Products',
     addProduct: '+ Add Product',
     importCatalogButton: 'Import Price List',
@@ -572,6 +576,10 @@ const STRINGS = {
     quantityLabel: 'प्रमाण',
 
     productsManagerTitle: 'पदार्थ आणि स्टॉक',
+    productsOnlyTitle: 'पदार्थ',
+    productsOnlyPageHint: 'सर्व रेडीमेड व सुटे पदार्थ, त्यांचे बारकोड आणि प्रत्येक दुकानातील किंमत.',
+    priceGridTitle: 'दुकानानुसार किंमत',
+    noLocationsForPricesHint: 'किंमत सेट करण्यापूर्वी एक दुकान जोडा.',
     productsTableTitle: 'पदार्थ',
     addProduct: '+ पदार्थ जोडा',
     importCatalogButton: 'किंमत यादी आयात करा',
