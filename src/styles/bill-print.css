@@ -131,6 +131,20 @@
   border-top: 1px solid var(--bill-line-strong);
 }
 
+.printable-summary .masala-row td {
+  font-weight: 700;
+}
+
+.printable-summary .ingredient-row td {
+  padding: 5px 10px;
+  color: var(--bill-ink-soft);
+  font-size: 13px;
+}
+
+.printable-summary .ingredient-row td:first-child {
+  padding-left: 24px;
+}
+
 .printable-summary .making-charge-row td {
   font-weight: 600;
 }
