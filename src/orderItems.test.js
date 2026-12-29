@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { orderedBills, totalMakingCharge } from './orderItems.js';
+import { orderedBills, showsIngredients, totalMakingCharge } from './orderItems.js';
 
 test('a delivery charge does not count as an ordered item', () => {
   const masala = { kind: 'custom', type: 'malvani' };
@@ -8,6 +8,17 @@ test('a delivery charge does not count as an ordered item', () => {
   const shipping = { kind: 'shipping', total: 120 };
   assert.deepEqual(orderedBills([shipping, masala]), [masala]);
   assert.deepEqual(orderedBills([masala, shipping, packet]), [masala, packet]);
+});
+
+test('ingredients are hidden only when a ready-made product is on the bill', () => {
+  const masala = { type: 'malvani' };
+  const packet = { kind: 'product' };
+  const shipping = { kind: 'shipping' };
+  assert.equal(showsIngredients([masala]), true);
+  assert.equal(showsIngredients([masala, shipping]), true);
+  assert.equal(showsIngredients([masala, { type: 'ghati' }, shipping]), true);
+  assert.equal(showsIngredients([masala, packet]), false);
+  assert.equal(showsIngredients([packet, masala, shipping]), false);
 });
 
 test('the making charge counts masalas straight from the proforma, which have no kind', () => {
