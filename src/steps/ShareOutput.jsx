@@ -5,6 +5,7 @@ import { Button } from '@/components/base/buttons/button';
 import { TextArea } from '@/components/base/textarea/textarea';
 import { useLanguage, billText as bt, masalaTypeLabel, paymentMethodLabel } from '../i18n.jsx';
 import { marathiIngredient } from '../marathiNames.js';
+import PrintReceipt from '../components/PrintReceipt.jsx';
 import PageHeader from '../components/shell/PageHeader.jsx';
 import { updateBillNotes, markBillsPaid } from '../orderLogger.js';
 import { detailsParts } from '../masalaDetails.js';
@@ -208,27 +209,13 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
     }
   }
 
-  // Prints the same bill image that gets shared, from a hidden frame so the
-  // page around it (sidebar, buttons) never ends up on paper.
+  // Prints <PrintReceipt>, the only thing on this page that shows on paper.
+  // The title names the print job, and the file if it's saved as a PDF.
   function handlePrint() {
-    if (!imageUrl) return;
-    const frame = document.createElement('iframe');
-    frame.setAttribute('aria-hidden', 'true');
-    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-    document.body.appendChild(frame);
-    const doc = frame.contentDocument;
-    doc.title = safeFileName(customer, 'png').replace(/\.png$/, '');
-    const style = doc.createElement('style');
-    style.textContent = '@page { margin: 8mm; } body { margin: 0; } img { display: block; width: 100%; }';
-    doc.head.appendChild(style);
-    const img = doc.createElement('img');
-    img.onload = () => {
-      frame.contentWindow.addEventListener('afterprint', () => frame.remove());
-      frame.contentWindow.focus();
-      frame.contentWindow.print();
-    };
-    img.src = imageUrl;
-    doc.body.appendChild(img);
+    const title = document.title;
+    document.title = safeFileName(customer, 'pdf').replace(/\.pdf$/, '');
+    window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+    window.print();
   }
 
   // Same rows as the combined bill table below: items, making charge, shipping.
@@ -300,6 +287,17 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
 
   return (
     <>
+      <PrintReceipt
+        customer={customer}
+        bills={bills}
+        invoiceNo={invoiceNo}
+        location={location}
+        gstBreakup={gstBreakup}
+        dueAmount={isPartPayment ? dueAmount : 0}
+        notes={notes}
+        paymentHandle={selectedHandle?.label}
+        pricingConfig={pricingConfig}
+      />
       <PageHeader
         title={isMultiItem ? t('combinedOrderSummary') : t('billSummary')}
         description={`${customer.name} · ${customer.phone} · ${t('grandTotal')} ₹${grandTotal}`}
@@ -559,7 +557,6 @@ export default function ShareOutput({ customer, bills, onStartOver, pricingConfi
               size="lg"
               iconLeading={Printer}
               onClick={handlePrint}
-              isDisabled={status !== 'ready'}
               className="w-full"
             >
               {t('printBill')}
