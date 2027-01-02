@@ -178,7 +178,7 @@ function BatchPacks({ batch, title, shopName, onClose }) {
 }
 
 // Batches of labelled packs: make one, print its stickers, watch it sell.
-// `locationId` scopes it to one shop (Shop Admin); without it the owner sees
+// `locationId` scopes it to one shop (the shop's own menu, no extra password); without it the owner sees
 // every shop, with a shop-by-shop comparison.
 export default function Batches({ locationId }) {
   const { t, lang } = useLanguage();

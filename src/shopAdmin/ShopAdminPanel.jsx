@@ -5,7 +5,6 @@ import PageHeader from '../components/shell/PageHeader.jsx';
 import ShopAdminLogin from './ShopAdminLogin.jsx';
 import AdminPricing from '../admin/AdminPricing.jsx';
 import ShopProductPricing from './ShopProductPricing.jsx';
-import Batches from '../admin/Batches.jsx';
 import OrdersList from '../admin/OrdersList.jsx';
 import CustomerList from '../admin/CustomerList.jsx';
 import CustomerDetail from '../admin/CustomerDetail.jsx';
@@ -21,8 +20,8 @@ import { useLanguage } from '../i18n.jsx';
 // The unlock lives only in this component's state, never in storage: leaving
 // the section, reloading, or pressing Lock all close it again, so a shared
 // counter computer doesn't stay unlocked for the next person.
-const SECTIONS = ['pricing', 'batches', 'orders', 'customers'];
-const SECTION_LABEL = { pricing: 'pricingManagerTitle', batches: 'batchesTitle', orders: 'ordersNavLink', customers: 'customersNavLink' };
+const SECTIONS = ['pricing', 'orders', 'customers'];
+const SECTION_LABEL = { pricing: 'pricingManagerTitle', orders: 'ordersNavLink', customers: 'customersNavLink' };
 
 export default function ShopAdminPanel({ location }) {
   const { t } = useLanguage();
@@ -75,8 +74,6 @@ export default function ShopAdminPanel({ location }) {
                 <ShopProductPricing key={location.id} locationId={location.id} />
               </>
             )}
-
-            {section === 'batches' && <Batches key={location.id} locationId={location.id} />}
 
             {section === 'orders' && <OrdersList key={location.id} locationId={location.id} canDelete />}
 
