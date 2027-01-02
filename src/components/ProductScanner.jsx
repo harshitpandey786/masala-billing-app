@@ -6,35 +6,34 @@ import { Button } from '@/components/base/buttons/button';
 import { ButtonUtility } from '@/components/base/buttons/button-utility';
 import { Input } from '@/components/base/input/input';
 import { cx } from '@/utils/cx';
-import { listProducts, lookupProductByBarcode } from '../productLookup.js';
+import { listProducts } from '../productLookup.js';
+import { resolveScan } from '../batches.js';
+import { packSizeLabel, splitPackName } from '../packLabels.js';
+import { hasPack } from '../orderItems.js';
 import { supabase } from '../supabaseClient.js';
 import { remoteScanChannelName, scanPageUrl } from '../remoteScan.js';
 import { useLanguage } from '../i18n.jsx';
 import { INVENTORY_ENABLED } from '../siteConfig.js';
 import { ProductThumb } from './ProductThumb.jsx';
 
-// Imported website products are named "Malvani Masala - Pack of 1"; show the
-// pack size as its own line instead of letting it get truncated away.
-function splitPackName(name) {
-  const i = name.lastIndexOf(' - ');
-  if (i === -1) return { base: name, pack: null };
-  return { base: name.slice(0, i), pack: name.slice(i + 3) };
-}
-
 // Ready-made and loose products, picked by tap, hardware barcode scanner, or
-// a phone scanning over the QR. Prices are deliberately left off the cards --
+// a phone scanning over the QR. A scan is either a product's own barcode or
+// the label of one batch pack, which can only be sold once. Prices are deliberately left off the cards --
 // the client only wants amounts shown once the final bill is on screen.
-export default function ProductScanner({ orderItems, onAdd, locationId, title, hint }) {
+export default function ProductScanner({ orderItems, onAdd, onAddPack, locationId, title, hint }) {
   const { t } = useLanguage();
   const [barcode, setBarcode] = useState('');
   const [filter, setFilter] = useState('');
-  const [notFound, setNotFound] = useState(false);
+  const [scanMessage, setScanMessage] = useState(null); // { error, text }
   const [allProducts, setAllProducts] = useState(null);
   const [pendingScans, setPendingScans] = useState([]);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const barcodeInputRef = useRef(null);
+  // The bill as it is now, not as it was when a lookup started.
+  const orderItemsRef = useRef(orderItems);
+  orderItemsRef.current = orderItems;
 
   // A USB/Bluetooth scanner just "types" the code + Enter, so the scan field
   // starts focused and keeps focus between scans.
@@ -63,9 +62,17 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
       const code = payload?.code;
       if (!code) return;
       const id = `${Date.now()}-${Math.random()}`;
-      setPendingScans((prev) => [...prev, { id, code, product: null, loading: true }]);
-      const product = await lookupProductByBarcode(code, locationId);
-      setPendingScans((prev) => prev.map((p) => (p.id === id ? { ...p, product, loading: false } : p)));
+      setPendingScans((prev) => [...prev, { id, code, result: null, loading: true }]);
+      const result = await resolveScan(code, locationId);
+      // A phone held on a label keeps sending it. A product's own barcode may
+      // mean one more of it, but a pack is only ever one pack.
+      const inBill = result.status === 'pack' && hasPack(orderItemsRef.current, result.pack.code);
+      setPendingScans((prev) => {
+        const repeat = result.status !== 'product' && prev.some((p) => p.id !== id && p.code === code);
+        return inBill || repeat
+          ? prev.filter((p) => p.id !== id)
+          : prev.map((p) => (p.id === id ? { ...p, result, loading: false } : p));
+      });
     });
     channel.subscribe();
     return () => {
@@ -88,8 +95,33 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
     setPendingScans((prev) => prev.filter((p) => p.id !== id));
   }
 
+  function problemText(result) {
+    if (result.status === 'sold') {
+      return result.billNo ? t('packSoldOnBill').replace('{billNo}', result.billNo) : t('packAlreadySold');
+    }
+    if (result.status === 'cancelled') return t('packCancelled');
+    if (result.status === 'inactive') return t('packProductInactive');
+    if (result.status === 'failed') return t('scanFailed');
+    return t('unknownBarcode');
+  }
+
+  function addScanned(result) {
+    if (result.status === 'product') {
+      onAdd(result.product);
+      setScanMessage(null);
+    } else if (result.status !== 'pack') {
+      setScanMessage({ error: true, text: problemText(result) });
+    } else if (hasPack(orderItemsRef.current, result.pack.code)) {
+      setScanMessage({ error: true, text: t('packAlreadyInBill').replace('{code}', result.pack.code) });
+    } else {
+      onAddPack(result.product, result.pack);
+      const added = t('packAdded').replace('{code}', result.pack.code);
+      setScanMessage({ error: false, text: result.otherShop ? `${added} ${t('packOtherShop')}` : added });
+    }
+  }
+
   function addPendingScan(scan) {
-    onAdd(scan.product);
+    addScanned(scan.result);
     dismissPendingScan(scan.id);
   }
 
@@ -108,14 +140,10 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
     e.preventDefault();
     const code = barcode.trim();
     if (!code) return;
-    setNotFound(false);
-    const product = await lookupProductByBarcode(code, locationId);
+    // Cleared before the lookup, so the next scan can already be coming in.
     setBarcode('');
-    if (!product) {
-      setNotFound(true);
-      return;
-    }
-    onAdd(product);
+    setScanMessage(null);
+    addScanned(await resolveScan(code, locationId));
   }
 
   const visible = useMemo(() => {
@@ -152,12 +180,11 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
                   value={barcode}
                   onChange={(v) => {
                     setBarcode(v);
-                    setNotFound(false);
+                    setScanMessage(null);
                   }}
                   onKeyDown={handleBarcodeKeyDown}
                   placeholder={t('scanBarcodePlaceholder')}
-                  isInvalid={notFound}
-                  hint={notFound ? t('unknownBarcode') : undefined}
+                  isInvalid={scanMessage?.error}
                 />
               </div>
               {locationId && (
@@ -175,6 +202,12 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
             />
           </div>
 
+          {scanMessage && (
+            <p role="status" className={cx('text-md font-semibold', scanMessage.error ? 'text-error-primary' : 'text-success-primary')}>
+              {scanMessage.text}
+            </p>
+          )}
+
           {pendingScans.length > 0 && (
             <div className="flex flex-col gap-2">
               {pendingScans.map((scan) => (
@@ -186,18 +219,22 @@ export default function ProductScanner({ orderItems, onAdd, locationId, title, h
                   <div className="min-w-0 flex-1">
                     {scan.loading ? (
                       <p className="text-sm text-tertiary">{t('loadingResults')}</p>
-                    ) : scan.product ? (
+                    ) : scan.result.product ? (
                       <>
-                        <p className="truncate text-sm font-medium text-primary">{scan.product.name_en}</p>
+                        <p className="truncate text-sm font-medium text-primary">
+                          {scan.result.product.name_en}
+                          {scan.result.pack &&
+                            ` · ${[packSizeLabel(scan.result.pack.size, scan.result.product.unit), scan.result.pack.code].filter(Boolean).join(' · ')}`}
+                        </p>
                         <p className="text-xs text-tertiary">{t('remoteScanFoundHint')}</p>
                       </>
                     ) : (
                       <p className="text-sm text-tertiary">
-                        {t('remoteScanNotFoundHint')} ({scan.code})
+                        {scan.result.status === 'unknown' ? t('remoteScanNotFoundHint') : problemText(scan.result)} ({scan.code})
                       </p>
                     )}
                   </div>
-                  {!scan.loading && scan.product && (
+                  {!scan.loading && scan.result.product && (
                     <Button size="sm" color="primary" onClick={() => addPendingScan(scan)}>
                       {t('addItem')}
                     </Button>

@@ -12,8 +12,9 @@ import BackButton from '../components/shell/BackButton.jsx';
 import ProductScanner from '../components/ProductScanner.jsx';
 import { ProductThumb } from '../components/ProductThumb.jsx';
 import { masalaTypeColorFor } from '../utils/masalaTypeColor.js';
-import { STEP_QTY, addProductItem, roundQty } from '../orderItems.js';
+import { STEP_QTY, addPackItem, addProductItem, removePack, roundQty, scannedQty, setItemQty } from '../orderItems.js';
 import { QtyInput } from '../components/QtyInput.jsx';
+import ScannedPacks from '../components/ScannedPacks.jsx';
 import { detailsParts } from '../masalaDetails.js';
 import { SELECTED_BRAND_BUTTON_GROUP } from '../components/LanguageToggle.jsx';
 
@@ -83,7 +84,11 @@ export default function FinalBill({
   }
 
   function addProduct(product) {
-    onChange(addProductItem(orderItems, product));
+    onChange((items) => addProductItem(items, product));
+  }
+
+  function addPack(product, pack) {
+    onChange((items) => addPackItem(items, product, pack));
   }
 
   function changeQty(item, delta) {
@@ -92,11 +97,11 @@ export default function FinalBill({
       handleRemove(item.id);
       return;
     }
-    onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty: next } : i)));
+    onChange(setItemQty(orderItems, item.id, next));
   }
 
   function setQty(item, qty) {
-    onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty } : i)));
+    onChange(setItemQty(orderItems, item.id, qty));
   }
 
   function handleRemove(id) {
@@ -187,6 +192,7 @@ export default function FinalBill({
                               color="secondary"
                               tooltip={t('decreaseQty')}
                               icon={Minus}
+                              isDisabled={item.packs?.length > 0 && item.qty <= scannedQty(item)}
                               onClick={() => changeQty(item, -step)}
                             />
                             <QtyInput item={item} label={t('quantityLabel')} onCommit={(qty) => setQty(item, qty)} />
@@ -201,6 +207,11 @@ export default function FinalBill({
                           <ButtonUtility size="xs" color="tertiary" tooltip={t('remove')} icon={Trash01} onClick={() => handleRemove(item.id)} />
                         </div>
                       )}
+                      <ScannedPacks
+                        item={item}
+                        onRemove={(code) => onChange(removePack(orderItems, item.id, code))}
+                        className="sm:pl-16"
+                      />
                     </motion.li>
                   );
                 })}
@@ -326,6 +337,7 @@ export default function FinalBill({
           <ProductScanner
             orderItems={orderItems}
             onAdd={addProduct}
+            onAddPack={addPack}
             locationId={locationId}
             title={t('addExtraTitle')}
             hint={t('addExtraHint')}

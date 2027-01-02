@@ -12,6 +12,7 @@ import { INVENTORY_ENABLED } from '../siteConfig.js';
 import AdminAnalytics from './AdminAnalytics.jsx';
 import AdminPricing from './AdminPricing.jsx';
 import AdminProducts from './AdminProducts.jsx';
+import Batches from './Batches.jsx';
 import AdminLocations from './AdminLocations.jsx';
 import AdminUpiHandles from './AdminUpiHandles.jsx';
 import OutstandingCredit from './OutstandingCredit.jsx';
@@ -152,6 +153,17 @@ export default function AdminDashboard({ view = 'overview' }) {
         />
         <div className="px-4 lg:px-8">
           <AdminProducts />
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'batches') {
+    return (
+      <div className="flex flex-col gap-8 pb-12">
+        <PageHeader title={t('batchesTitle')} description={t('batchesPageHint')} />
+        <div className="px-4 lg:px-8">
+          <Batches />
         </div>
       </div>
     );
