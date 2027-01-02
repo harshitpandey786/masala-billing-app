@@ -397,6 +397,7 @@ const STRINGS = {
     finalMakingCharge: 'Final Making Charge',
 
     // Batches and pack labels
+    batchesNavLink: 'Generate QR / Batch',
     batchesTitle: 'Batches & Labels',
     batchesPageHint: 'Make a batch, print its labels, and see how many packs have sold.',
     batchesNotSetUp: 'Batches are not set up yet. Run section 19 of docs/supabase-setup.md in Supabase first.',
@@ -846,6 +847,7 @@ const STRINGS = {
     finalMakingCharge: 'एकूण मजुरी',
 
     // Batches and pack labels
+    batchesNavLink: 'QR / बॅच तयार करा',
     batchesTitle: 'बॅच आणि लेबल',
     batchesPageHint: 'बॅच तयार करा, लेबल प्रिंट करा आणि किती पॅक विकले ते पहा.',
     batchesNotSetUp: 'बॅच सुविधा अजून सुरू केलेली नाही. आधी Supabase मध्ये docs/supabase-setup.md मधील विभाग 19 चालवा.',

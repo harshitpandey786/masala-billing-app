@@ -816,7 +816,9 @@ begin
   insert into public.location_bill_counters (location_id, next_seq) values (p_location_id, 2)
   on conflict (location_id) do update set next_seq = location_bill_counters.next_seq + 1
   returning next_seq - 1 into v_seq;
-  return p_code || '-' || lpad(v_seq::text, 3, '0');
+  -- lpad also cuts longer text down to the length given, so a plain 3 here
+  -- would turn order 1000 into a second 100.
+  return p_code || '-' || lpad(v_seq::text, greatest(3, length(v_seq::text)), '0');
 end;
 $$;
 

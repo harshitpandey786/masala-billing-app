@@ -20,7 +20,8 @@ import { addLedgerEntry } from './creditLedger.js';
 import { useAutoUpdate } from './appUpdate.js';
 import { preloadBill } from './billCanvas.js';
 import { useLanguage } from './i18n.jsx';
-import { ArrowRight, Check, Lock01, ReceiptCheck, ShoppingCart01, Users01 } from '@untitledui/icons';
+import { ArrowRight, Check, Lock01, QrCode01, ReceiptCheck, ShoppingCart01, Users01 } from '@untitledui/icons';
+import Batches from './admin/Batches.jsx';
 import ShopAdminPanel from './shopAdmin/ShopAdminPanel.jsx';
 import { Button } from '@/components/base/buttons/button';
 import { cx } from '@/utils/cx';
@@ -76,9 +77,14 @@ const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
 // /shop-admin used to be a page of its own. Old bookmarks (and the Customers
 // page's sidebar link) still land here and open the Shop Admin section, then
-// the address is tidied back to the shop's main link.
-const openedViaShopAdminUrl = () => window.location.pathname.startsWith('/shop-admin');
-const initialView = () => (openedViaShopAdminUrl() ? 'shopAdmin' : 'billing');
+// the address is tidied back to the shop's main link. /batches works the same.
+const viewFromUrl = () => {
+  const path = window.location.pathname;
+  if (path.startsWith('/shop-admin')) return 'shopAdmin';
+  if (path.startsWith('/batches')) return 'batches';
+  return null;
+};
+const initialView = () => viewFromUrl() ?? 'billing';
 
 // A ready-made/loose product is already fully priced the moment it's added
 // (fixed price × qty, no ingredient breakdown to edit), so it never needs the
@@ -113,12 +119,12 @@ export default function App() {
     preloadBill();
     sendPendingPackSales();
   }, []);
-  // 'billing' or 'shopAdmin'. Switching sections keeps any bill in progress,
+  // 'billing', 'shopAdmin' or 'batches'. Switching sections keeps any bill in progress,
   // since all billing state lives here rather than in the step components.
   const [view, setView] = useState(initialView);
 
   useEffect(() => {
-    if (openedViaShopAdminUrl()) window.history.replaceState(null, '', '/');
+    if (viewFromUrl()) window.history.replaceState(null, '', '/');
   }, []);
   const [step, setStep] = useState('start');
   const [customer, setCustomer] = useState(() => emptyCustomer(location));
@@ -356,6 +362,12 @@ export default function App() {
           current: view === 'shopAdmin',
           onClick: () => setView('shopAdmin'),
         },
+        {
+          label: t('batchesNavLink'),
+          icon: QrCode01,
+          current: view === 'batches',
+          onClick: () => setView('batches'),
+        },
       ],
     },
   ];
@@ -365,6 +377,15 @@ export default function App() {
   return (
     <AppShell sections={sections} subtitle={t('tagline')} footer={footer}>
       {view === 'shopAdmin' && <ShopAdminPanel key={location.id} location={location} />}
+
+      {view === 'batches' && (
+        <>
+          <PageHeader title={t('batchesTitle')} description={t('batchesPageHint')} />
+          <div className="px-4 pt-6 pb-12 lg:px-8">
+            <Batches key={location.id} locationId={location.id} />
+          </div>
+        </>
+      )}
 
       {view === 'billing' && step !== 'start' && (
         <nav aria-label={t('billingStepsLabel')} className="px-4 pt-6 lg:px-8">

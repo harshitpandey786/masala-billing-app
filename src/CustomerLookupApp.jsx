@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock01, Receipt, ShoppingCart01, Users01 } from '@untitledui/icons';
+import { Lock01, QrCode01, Receipt, ShoppingCart01, Users01 } from '@untitledui/icons';
 import AppShell from './components/shell/AppShell.jsx';
 import PageHeader from './components/shell/PageHeader.jsx';
 import CustomerList from './admin/CustomerList.jsx';
@@ -46,6 +46,7 @@ export default function CustomerLookupApp() {
         { label: t('customersNavLink'), href: '/customers', icon: Users01, current: true },
         { label: t('ordersNavLink'), href: '/orders', icon: Receipt },
         { label: t('shopAdminLink'), href: '/shop-admin', icon: Lock01 },
+        { label: t('batchesNavLink'), href: '/batches', icon: QrCode01 },
       ],
     },
   ];
