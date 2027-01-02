@@ -68,7 +68,9 @@ export default function ScanPage() {
       try {
         const reader = new BrowserMultiFormatReader();
         controls = await reader.decodeFromConstraints(
-          { video: { facingMode: 'environment' } },
+          // Phones hand over a small 640x480 picture unless asked for more,
+          // too coarse for the thin bars of a pack label's barcode.
+          { video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } },
           videoRef.current,
           (result, err) => {
             // Right after pairing, the camera is often still pointed at the

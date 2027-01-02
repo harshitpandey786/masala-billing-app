@@ -10,6 +10,7 @@ import ShareOutput from './steps/ShareOutput.jsx';
 import LocationLogin from './steps/LocationLogin.jsx';
 import { logOrderToSupabase } from './orderLogger.js';
 import { decrementStock } from './productLookup.js';
+import { recordPackSales, sendPendingPackSales } from './batches.js';
 import { INVENTORY_ENABLED } from './siteConfig.js';
 import { fetchPricingConfig } from './pricingData.js';
 import { getStoredLocation, clearStoredLocation } from './locationSession.js';
@@ -100,6 +101,7 @@ function synthesizeProductBill(item) {
     total: amount,
     productId: item.productId,
     productQty: item.qty,
+    packs: item.packs || [],
   };
 }
 
@@ -109,6 +111,7 @@ export default function App() {
   const [location, setLocation] = useState(getStoredLocation);
   useEffect(() => {
     preloadBill();
+    sendPendingPackSales();
   }, []);
   // 'billing' or 'shopAdmin'. Switching sections keeps any bill in progress,
   // since all billing state lives here rather than in the step components.
@@ -275,6 +278,10 @@ export default function App() {
         .map((b) => ({ productId: b.productId, qty: b.productQty }));
       decrementStock(location?.id, productLines);
     }
+    recordPackSales(
+      location?.id,
+      finalBills.flatMap((b, i) => (b.packs || []).map((p) => ({ code: p.code, billId: logged[i]?.id })))
+    );
     // "Credit" is a payment method, not just a note -- the customer now
     // owes this bill's total, so it goes straight into their khata balance
     // instead of the shop having to remember to log it separately.

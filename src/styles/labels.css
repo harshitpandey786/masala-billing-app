@@ -1,0 +1,119 @@
+/* Pack stickers (components/PackLabel.jsx), in real millimetres. Sticker
+   printers are thermal like the receipt printer: pure black, no thin type. */
+
+.pack-label {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  overflow: hidden;
+  background: #fff;
+  color: #000;
+  font-family: 'Inter Variable', Arial, sans-serif;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.pack-label svg {
+  display: block;
+  flex: none;
+  fill: #000;
+}
+
+.pack-label p {
+  margin: 0;
+}
+
+.pack-label-qr {
+  align-items: center;
+  gap: 1.5mm;
+}
+
+.pack-label-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.6mm;
+}
+
+.pack-label-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: break-word;
+}
+
+.pack-label-weight {
+  font-size: 1.15em;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.pack-label-foot {
+  font-size: 0.8em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pack-label-foot b {
+  font-weight: 800;
+}
+
+.pack-label-qr .pack-label-foot :is(b, span) {
+  display: block;
+}
+
+.pack-label-barcode {
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pack-label-line {
+  display: flex;
+  max-width: 100%;
+  gap: 1.5mm;
+}
+
+.pack-label-barcode .pack-label-name {
+  -webkit-line-clamp: 1;
+}
+
+.label-sheet {
+  display: none;
+}
+
+@media print {
+  body:has(> .label-sheet) > :not(.label-sheet) {
+    display: none !important;
+  }
+
+  /* The print dialog's modal locks page scrolling, which would cut the sheet
+     off after one page. */
+  html:has(.label-sheet),
+  body:has(> .label-sheet) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .label-sheet {
+    display: block;
+  }
+
+  /* One page per row of stickers, so the printer stops at every gap. */
+  .label-row {
+    display: flex;
+    overflow: hidden;
+    break-after: page;
+    break-inside: avoid;
+  }
+
+  .label-row:last-child {
+    break-after: auto;
+  }
+}

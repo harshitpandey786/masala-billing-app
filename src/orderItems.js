@@ -28,10 +28,41 @@ export function unitAbbrev(unit) {
   return 'g';
 }
 
+// Packs scanned by their own label (see batches.js) are kept on the line as
+// `packs: [{ code, size }]`; the rest of its quantity was tapped or typed in.
+export function scannedQty(item) {
+  return roundQty((item.packs || []).reduce((sum, p) => sum + p.size, 0));
+}
+
+export function hasPack(orderItems, code) {
+  return orderItems.some((i) => i.packs?.some((p) => p.code === code));
+}
+
+// The quantity can't go below the packs scanned into the line: which pack came
+// off the bill has to be said by removing that pack.
+export function setItemQty(orderItems, id, qty) {
+  return orderItems.map((i) => (i.id === id && qty >= scannedQty(i) ? { ...i, qty } : i));
+}
+
+export function addPackItem(orderItems, product, pack) {
+  if (hasPack(orderItems, pack.code)) return orderItems;
+  return addProductItem(orderItems, product, pack.size).map((i) =>
+    i.kind === 'product' && i.productId === product.id ? { ...i, packs: [...(i.packs || []), pack] } : i
+  );
+}
+
+export function removePack(orderItems, id, code) {
+  return orderItems.flatMap((i) => {
+    const pack = i.id === id && i.packs?.find((p) => p.code === code);
+    if (!pack) return [i];
+    const qty = roundQty(i.qty - pack.size);
+    return qty > 0 ? [{ ...i, qty, packs: i.packs.filter((p) => p !== pack) }] : [];
+  });
+}
+
 // Tapping a product already in the order adds one more of it instead of a
 // second line.
-export function addProductItem(orderItems, product) {
-  const add = TAP_QTY[product.unit] ?? 1;
+export function addProductItem(orderItems, product, add = TAP_QTY[product.unit] ?? 1) {
   const existing = orderItems.find((i) => i.kind === 'product' && i.productId === product.id);
   if (existing) {
     return orderItems.map((i) => (i.id === existing.id ? { ...i, qty: roundQty(i.qty + add) } : i));

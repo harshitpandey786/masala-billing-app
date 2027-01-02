@@ -875,3 +875,141 @@ by their link without one; adding it would let anyone list every bill.
   the dashboard under **Storage** → **bill-images**.
 - `vercel.json` forwards `/b/<file>` on the shop site to this bucket. Update the
   address there if the Supabase project ever changes.
+
+## 19. Batches, pack labels, and sold-per-batch tracking
+
+A batch is "50 packs of 250 g Aagri Koli Masala for Lalbaug". Creating one
+gives it a number (`B0012`) and every pack its own code (`B0012-001` to
+`B0012-050`), printed as a QR or barcode sticker. Scanning a pack at billing
+adds it to the bill, and confirming the bill marks that exact pack as sold.
+
+This is separate from the stock counts in §8 (`INVENTORY_ENABLED`), which stay
+off.
+
+Run this once in the SQL Editor. It is safe to run again:
+
+```sql
+alter table public.bills add column if not exists deleted_at timestamptz;
+
+create sequence if not exists public.product_batch_seq;
+
+create table if not exists public.product_batches (
+  id uuid primary key default gen_random_uuid(),
+  batch_no text not null unique,
+  product_id uuid not null references public.products(id),
+  location_id uuid not null references public.locations(id),
+  pack_size numeric not null check (pack_size > 0), -- in `unit`: 0.25 = 250 g of a kg product
+  unit text not null,                               -- the product's unit when the labels were made
+  quantity int not null check (quantity between 1 and 1000),
+  made_on date not null default current_date,
+  cancelled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.batch_packs (
+  code text primary key,
+  batch_id uuid not null references public.product_batches(id) on delete cascade,
+  serial int not null,
+  sold_at timestamptz,
+  sold_location_id uuid references public.locations(id),
+  bill_id uuid references public.bills(id) on delete set null,
+  unique (batch_id, serial)
+);
+
+alter table public.product_batches enable row level security;
+alter table public.batch_packs enable row level security;
+
+drop policy if exists "Allow anonymous read" on public.product_batches;
+create policy "Allow anonymous read" on public.product_batches for select to anon using (true);
+drop policy if exists "Allow anonymous read" on public.batch_packs;
+create policy "Allow anonymous read" on public.batch_packs for select to anon using (true);
+
+-- Read only: every change goes through the three functions below.
+grant usage on schema public to anon;
+grant select on public.product_batches, public.batch_packs to anon;
+
+-- A pack whose bill was deleted counts as unsold again, and as sold once more
+-- if that bill is restored.
+create or replace view public.batch_pack_status with (security_invoker = true) as
+select p.code, p.serial, p.batch_id, b.batch_no, b.product_id, b.location_id, b.pack_size, b.unit,
+       b.cancelled_at is not null as cancelled,
+       (p.sold_at is not null and bill.deleted_at is null) as sold,
+       p.sold_at, p.sold_location_id, bill.order_no, bill.bill_no
+from public.batch_packs p
+join public.product_batches b on b.id = p.batch_id
+left join public.bills bill on bill.id = p.bill_id;
+
+create or replace view public.product_batch_summary with (security_invoker = true) as
+select b.id, b.batch_no, b.product_id, b.location_id, b.pack_size, b.unit, b.quantity, b.made_on,
+       b.cancelled_at, b.created_at,
+       (count(*) filter (where s.sold))::int as sold_count,
+       max(s.sold_at) filter (where s.sold) as last_sold_at
+from public.product_batches b
+join public.batch_pack_status s on s.batch_id = b.id
+group by b.id;
+
+grant select on public.batch_pack_status, public.product_batch_summary to anon;
+
+-- The batch and all its pack codes are created together or not at all.
+create or replace function public.create_product_batch(
+  p_product_id uuid, p_location_id uuid, p_pack_size numeric, p_quantity int, p_made_on date
+) returns public.product_batches
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_seq text := nextval('public.product_batch_seq')::text;
+  v_unit text;
+  v_batch public.product_batches;
+begin
+  select unit into strict v_unit from public.products where id = p_product_id;
+  insert into public.product_batches (batch_no, product_id, location_id, pack_size, unit, quantity, made_on)
+  values ('B' || lpad(v_seq, greatest(4, length(v_seq)), '0'), p_product_id, p_location_id,
+          p_pack_size, v_unit, p_quantity, coalesce(p_made_on, current_date))
+  returning * into v_batch;
+  insert into public.batch_packs (code, batch_id, serial)
+  select v_batch.batch_no || '-' || lpad(n::text, greatest(3, length(n::text)), '0'), v_batch.id, n
+  from generate_series(1, p_quantity) n;
+  return v_batch;
+end;
+$$;
+
+-- p_sales is [{"code": "B0012-007", "bill_id": "...", "sold_at": "..."}].
+-- Returns the codes it marked; a pack that is already sold is left alone.
+create or replace function public.sell_batch_packs(p_location_id uuid, p_sales jsonb)
+returns setof text
+language sql security definer set search_path = '' as $$
+  update public.batch_packs p
+  set sold_at = coalesce((s->>'sold_at')::timestamptz, now()),
+      sold_location_id = p_location_id,
+      bill_id = (s->>'bill_id')::uuid
+  from jsonb_array_elements(p_sales) s
+  where p.code = s->>'code'
+    and (p.sold_at is null
+         or exists (select 1 from public.bills b where b.id = p.bill_id and b.deleted_at is not null))
+  returning p.code;
+$$;
+
+-- For a batch made by mistake. Refused (returns false) once a pack is sold.
+create or replace function public.cancel_product_batch(p_batch_id uuid)
+returns boolean
+language sql security definer set search_path = '' as $$
+  with done as (
+    update public.product_batches b set cancelled_at = now()
+    where b.id = p_batch_id and b.cancelled_at is null
+      and not exists (select 1 from public.batch_pack_status s where s.batch_id = b.id and s.sold)
+    returning 1
+  )
+  select exists (select 1 from done);
+$$;
+
+grant execute on function public.create_product_batch to anon;
+grant execute on function public.sell_batch_packs to anon;
+grant execute on function public.cancel_product_batch to anon;
+
+notify pgrst, 'reload schema';
+```
+
+Until this is run, billing works as before and the Batches page says it isn't
+set up yet.
+
+Same security level as the rest of this file: anyone who extracts the anon key
+can call these functions.

@@ -10,8 +10,9 @@ import BackButton from '../components/shell/BackButton.jsx';
 import { ProductThumb } from '../components/ProductThumb.jsx';
 import { masalaTypeColorFor } from '../utils/masalaTypeColor.js';
 import ProductScanner from '../components/ProductScanner.jsx';
-import { STEP_QTY, addProductItem, roundQty } from '../orderItems.js';
+import { STEP_QTY, addPackItem, addProductItem, removePack, roundQty, scannedQty, setItemQty } from '../orderItems.js';
 import { QtyInput } from '../components/QtyInput.jsx';
+import ScannedPacks from '../components/ScannedPacks.jsx';
 
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
@@ -67,11 +68,11 @@ export default function OrderBuilder({
       handleRemove(item.id);
       return;
     }
-    onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty: next } : i)));
+    onChange(setItemQty(orderItems, item.id, next));
   }
 
   function setQty(item, qty) {
-    onChange(orderItems.map((i) => (i.id === item.id ? { ...i, qty } : i)));
+    onChange(setItemQty(orderItems, item.id, qty));
   }
 
   const tabs = [
@@ -160,7 +161,8 @@ export default function OrderBuilder({
           <div className="order-3 min-w-0 xl:order-1">
             <ProductScanner
               orderItems={orderItems}
-              onAdd={(product) => onChange(addProductItem(orderItems, product))}
+              onAdd={(product) => onChange((items) => addProductItem(items, product))}
+              onAddPack={(product, pack) => onChange((items) => addPackItem(items, product, pack))}
               locationId={locationId}
               title={t('readyMadeOptionTitle')}
               hint={t('readyMadeOptionHint')}
@@ -306,6 +308,7 @@ export default function OrderBuilder({
                               color="secondary"
                               tooltip={t('decreaseQty')}
                               icon={Minus}
+                              isDisabled={item.packs?.length > 0 && item.qty <= scannedQty(item)}
                               onClick={() => changeQty(item, -(STEP_QTY[item.unit] ?? 1))}
                             />
                             <QtyInput item={item} label={t('quantityLabel')} onCommit={(qty) => setQty(item, qty)} />
@@ -323,6 +326,7 @@ export default function OrderBuilder({
                         ) : (
                           <p className="text-sm text-tertiary">{t('customMasalaTitle')}</p>
                         )}
+                        <ScannedPacks item={item} onRemove={(code) => onChange(removePack(orderItems, item.id, code))} />
                       </div>
                       <ButtonUtility size="xs" color="tertiary" tooltip={t('remove')} icon={Trash01} onClick={() => handleRemove(item.id)} />
                     </motion.li>
